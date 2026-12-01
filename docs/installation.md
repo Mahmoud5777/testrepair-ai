@@ -1,0 +1,28 @@
+# Installation et démonstration
+
+Configuration vérifiée sous Windows avec Python 3.13.2, pytest 9.1.1 et Git 2.47.0. Depuis la racine du dépôt, suivre le [README Windows](../README.md) ou utiliser les chemins ci-dessous sur Linux et macOS.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.lock
+.venv/bin/python -m pip install --no-build-isolation --no-deps -e .
+.venv/bin/python -m pytest -q
+.venv/bin/testrepair verify
+.venv/bin/testrepair run-all --results results/demo
+.venv/bin/testrepair summary results/demo
+```
+
+Les sous-commandes sont aussi accessibles via `python -m testrepair.cli` avec le Python de l’environnement virtuel. Utiliser un dossier `--results` neuf pour compter une seule campagne.
+
+## Lire le résultat
+
+Dans le dossier de chaque exécution, `result.json` reprend le résultat de la dernière tentative, `environment.json` contient les versions, les réglages et les empreintes des entrées, et `code.diff` contient le diff des sources. Chaque dossier `attempt-N/` conserve son propre résultat, ses sorties pytest, le journal `analysis.json` si l’analyse a été appelée et le diff proposé si disponible.
+
+`before_summary` décrit les anciens tests sur le code cible avant application. Utiliser `verify` pour les exercer sur le code initial. `summary` compte les statuts techniques des exécutions présentes dans le dossier indiqué.
+
+## Dépannage
+
+- Si l’exécutable est introuvable, réinstaller le projet avec le Python de l’environnement virtuel.
+- Si `verify` échoue, vérifier le manifeste, les deux instantanés et les tests du scénario.
+- Pour `patch_rejected`, consulter le message dans `result.json` et la proposition dans `attempt-N/proposal.diff`.
+- Pour `provider_error` en mode réel, vérifier l’installation et la configuration de `testrepair.ai.service.analyze`. [Contrat d’intégration](../contracts/README.md)
