@@ -1,7 +1,6 @@
 """Collect pytest reports in the separate process that executes scenario code."""
 
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -41,10 +40,17 @@ class Recorder:
 
 def main() -> int:
     report_path = Path(sys.argv[1])
-    sys.path.insert(0, str(Path.cwd()))
+    workspace = Path.cwd()
+    config = workspace / "pytest.ini"
+    config.write_text("[pytest]\n", encoding="utf-8")
+    sys.path.insert(0, str(workspace))
     recorder = Recorder()
     exit_code = int(pytest.main(
-        ["-c", os.devnull, "-p", "no:cacheprovider", "--tb=short", "-q", "tests"],
+        [
+            "-c", str(config), f"--rootdir={workspace}", f"--confcutdir={workspace}",
+            f"--basetemp={workspace / '.pytest-tmp'}", "-p", "no:cacheprovider",
+            "--tb=short", "-q", "tests",
+        ],
         plugins=[recorder],
     ))
     report_path.write_text(
