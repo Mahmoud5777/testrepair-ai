@@ -1,0 +1,12 @@
+{
+  "scenario_id": "S12",
+  "title": "Ambiguous book representation migration",
+  "category": "ambiguous",
+  "input_files": [
+    "requirements.md",
+    "before/src/catalog.py",
+    "after/src/catalog.py",
+    "tests/case_catalog.py"
+  ],
+  "notes": "Le contrat de compatibilit\u00e9 du format de sortie n'est pas sp\u00e9cifi\u00e9."
+}
