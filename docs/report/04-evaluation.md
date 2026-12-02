@@ -1,0 +1,1 @@
+# Protocole d'évaluation\n\nDécrire les labels indépendants, les références, les règles de verdict et les métriques M1 à M4.\n

@@ -1,0 +1,1 @@
+# Méthode IA\n\nDécrire l'interface fournisseur, le fournisseur simulé, le fournisseur réel, P1/P2, la validation et la journalisation. À compléter avec les résultats réellement obtenus.\n
