@@ -3,6 +3,7 @@
 import argparse
 import json
 import math
+import os
 import subprocess
 import sys
 from collections import Counter
@@ -115,7 +116,7 @@ def main(argv: list[str] | None = None) -> int:
                 continue
 
             simulated = args.backend == "simulated"
-            model = args.model or ("simulated" if simulated else "configured-provider")
+            model = args.model or ("simulated" if simulated else os.getenv("TESTREPAIR_MODEL", "gpt-4o-mini"))
             settings = ModelSettings(args.variant, model, args.provider_timeout)
             result = run_scenario(
                 path, settings, analyze=demo_analyze if simulated else None,

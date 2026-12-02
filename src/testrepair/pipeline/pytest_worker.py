@@ -43,13 +43,14 @@ def main() -> int:
     workspace = Path.cwd()
     config = workspace / "pytest.ini"
     config.write_text("[pytest]\n", encoding="utf-8")
+    sys.path.insert(0, str(workspace / "src"))
     sys.path.insert(0, str(workspace))
     recorder = Recorder()
     exit_code = int(pytest.main(
         [
             "-c", str(config), f"--rootdir={workspace}", f"--confcutdir={workspace}",
             f"--basetemp={workspace / '.pytest-tmp'}", "-p", "no:cacheprovider",
-            "--tb=short", "-q", "tests",
+            "-o", "python_files=test_*.py case_*.py", "--tb=short", "-q", "tests",
         ],
         plugins=[recorder],
     ))

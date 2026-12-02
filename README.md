@@ -1,10 +1,10 @@
 # TestRepair AI
 
-TestRepair AI étudie la réparation de tests après une évolution du code. Le pipeline lance pytest, construit le diff Git, transmet le contexte à un composant d’analyse, contrôle les modifications proposées et relance la suite. Une bibliothèque Python sert de système sous test.
+TestRepair AI analyse les tests qui échouent après une évolution du code. Le pipeline exécute pytest, construit le diff Git et demande un diagnostic au service IA. Il contrôle les propositions de correction des tests et journalise leur réexécution. L’évaluation utilise les résultats et des références indépendantes.
 
-## Démonstration locale
+## Installer et vérifier
 
-Depuis la racine du dépôt avec Python 3.11 ou plus récent et Git sur le PATH. La démonstration utilise un fournisseur simulé et fonctionne hors ligne après l’installation des dépendances.
+Depuis la racine du dépôt, avec Python 3.11 ou plus récent et Git.
 
 ```powershell
 python -m venv .venv
@@ -12,17 +12,29 @@ python -m venv .venv
 .venv/Scripts/python.exe -m pip install --no-build-isolation --no-deps -e .
 .venv/Scripts/python.exe -m pytest -q
 .venv/Scripts/testrepair.exe verify
-.venv/Scripts/testrepair.exe run-all --results results/demo
-.venv/Scripts/testrepair.exe summary results/demo
 ```
 
-Sur les six scénarios de la partie A, `verify` confirme que les anciens tests passent sur la version initiale et échouent sur la version cible. En mode simulé, S01, S02 et S03 donnent `tests_passed`. S07 et S08 donnent `no_patch` avec `bug_probable`, et S11 donne `no_patch` avec `incertain`. Pour rejouer un seul cas, lancer `.venv/Scripts/testrepair.exe run S01`.
+`verify` confirme que les anciens tests des 12 scénarios passent sur la version initiale et échouent sur la version cible.
 
-## Projet et rapport
+## Démonstration hors ligne
 
-- [Installation sur Linux ou macOS, traces et dépannage](docs/installation.md)
-- [Architecture et format d’un scénario](docs/architecture.md)
-- [Contrat avec l’IA et l’évaluation](contracts/README.md)
-- [Workflow Git du binôme](docs/git-workflow.md)
-- [Règles métier de la bibliothèque](sut/requirements-v1.md)
-- [Rapport — contexte](docs/report/01-context.md), [conception](docs/report/02-architecture.md) et [conclusion à compléter en binôme](docs/report/07-conclusion.md)
+```powershell
+.venv/Scripts/testrepair.exe run-all --variant P1 --results results/demo/P1
+.venv/Scripts/testrepair.exe run-all --variant P2 --results results/demo/P2
+.venv/Scripts/python.exe evaluation/run_campaign_report.py --results results/demo --labels evaluation/labels.json --output reports/demo
+```
+
+Le fournisseur simulé utilise des réponses programmées et passe par les prompts et le parseur du service IA. Il permet de vérifier le pipeline et le rapport des 24 exécutions. Les réparations passent d’abord par le statut `pending_review` dans le rapport. Consulter le [protocole de campagne et de revue](docs/experimentation-b8.md) pour évaluer ces réparations. Les résultats simulés servent à la démonstration technique.
+
+## Campagne avec un modèle
+
+Configurer `TESTREPAIR_API_KEY` dans l’environnement. Le fournisseur est compatible avec l’API Chat Completions. `TESTREPAIR_MODEL` définit le modèle par défaut, et `TESTREPAIR_BASE_URL` permet de préciser une autre URL de fournisseur.
+
+```powershell
+.venv/Scripts/testrepair.exe run S01 --backend ai --variant P1 --results results/ai-check
+.venv/Scripts/testrepair.exe run-all --backend ai --variant P1 --results results/ai/P1
+.venv/Scripts/testrepair.exe run-all --backend ai --variant P2 --results results/ai/P2
+.venv/Scripts/python.exe evaluation/run_campaign_report.py --results results/ai --labels evaluation/labels.json --output reports/ai
+```
+
+Utiliser un dossier de résultats neuf pour chaque campagne. [Installation et lecture des traces](docs/installation.md) · [Architecture](docs/architecture.md) · [Contrat d’intégration](contracts/README.md) · [Références de la partie A](handoff/partie-a/README.md)

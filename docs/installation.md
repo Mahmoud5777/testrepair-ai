@@ -8,8 +8,9 @@ python3 -m venv .venv
 .venv/bin/python -m pip install --no-build-isolation --no-deps -e .
 .venv/bin/python -m pytest -q
 .venv/bin/testrepair verify
-.venv/bin/testrepair run-all --results results/demo
-.venv/bin/testrepair summary results/demo
+.venv/bin/testrepair run-all --variant P1 --results results/demo/P1
+.venv/bin/testrepair run-all --variant P2 --results results/demo/P2
+.venv/bin/python evaluation/run_campaign_report.py --results results/demo --labels evaluation/labels.json --output reports/demo
 ```
 
 Les sous-commandes sont aussi accessibles via `python -m testrepair.cli` avec le Python de l’environnement virtuel. Utiliser un dossier `--results` neuf pour compter une seule campagne.

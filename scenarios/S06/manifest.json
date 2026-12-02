@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0",
+  "scenario_id": "S06",
+  "title": "Augmentation de la limite des emprunts actifs",
+  "description": "La limite maximale passe de trois à cinq emprunts actifs par membre.",
+  "requirements_file": "requirements.md",
+  "before_dir": "before",
+  "after_dir": "after",
+  "tests_dir": "tests",
+  "attempt_limit": 2,
+  "allowed_test_files": [
+    "tests/case_loan_service.py"
+  ]
+}

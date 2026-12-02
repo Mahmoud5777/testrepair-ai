@@ -9,6 +9,6 @@ Le contrôle statique favorise les modifications localisées et peut rejeter une
 
 ## Scénario
 
-`scenarios/Snn/` contient les instantanés Python `before/` et `after/`, les anciens tests sous `tests/`, les exigences cibles `requirements.md` et le `manifest.json`. Le manifeste déclare `scenario_id` et les fichiers modifiables `allowed_test_files`. Seuls des fichiers de test Python existants peuvent être des cibles de patch. Les tests importent les modules depuis la racine de l’instantané.
+`scenarios/Snn/` contient les instantanés Python `before/` et `after/`, les anciens tests sous `tests/`, les exigences cibles `requirements.md` et le `manifest.json`. Le manifeste déclare `scenario_id` et les fichiers modifiables `allowed_test_files`. Les fichiers de test existants nommés test_*.py ou case_*.py peuvent être déclarés comme cibles de patch. Les tests importent les modules depuis la racine de l’instantané.
 
 Yassine maintient le système, ses six scénarios, le pipeline, la CLI et les traces. Le binôme fournit les prompts, le fournisseur de modèle et l’évaluation. [Interface commune](../contracts/README.md)

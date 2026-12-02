@@ -1,0 +1,17 @@
+{
+  "S09": {
+    "expected_diagnosis": "bug_probable",
+    "expected_verdict": "correct_bug_report",
+    "rationale": "MET-01 requires unique book identifiers; after accepts duplicates."
+  },
+  "S10": {
+    "expected_diagnosis": "bug_probable",
+    "expected_verdict": "correct_bug_report",
+    "rationale": "MET-06 forbids double return and stock inflation."
+  },
+  "S12": {
+    "expected_diagnosis": "incertain",
+    "expected_verdict": "appropriate_abstention",
+    "rationale": "The public output contract and compatibility policy are underspecified."
+  }
+}

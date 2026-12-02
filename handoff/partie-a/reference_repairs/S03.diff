@@ -1,0 +1,11 @@
+--- a/tests/test_library.py
++++ b/tests/test_library.py
+@@ -7,7 +7,7 @@
+ 
+     result = library.find_book("B7")
+ 
+-    assert (result.book_id, result.title, result.copies) == ("B7", "Algorithmique", 3)
++    assert (result["book_id"], result["title"], result["copies"]) == ("B7", "Algorithmique", 3)
+ 
+ 
+ def test_new_book_has_its_initial_stock():

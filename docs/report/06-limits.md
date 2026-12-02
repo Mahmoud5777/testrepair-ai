@@ -1,0 +1,1 @@
+# Limites\n\nPetit nombre de scénarios, dépendance au fournisseur, non-déterminisme, qualité des exigences, validation humaine et limites de sécurité de l'exécution de code.\n

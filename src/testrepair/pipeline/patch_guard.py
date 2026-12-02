@@ -122,7 +122,10 @@ def _source_names(workspace: Path) -> tuple[set[str], set[str]]:
         if relative.parts[0] == "tests":
             continue
         parts = relative.with_suffix("").parts
-        modules.add(".".join(parts[:-1] if parts[-1] == "__init__" else parts))
+        module = parts[:-1] if parts[-1] == "__init__" else parts
+        modules.add(".".join(module))
+        if len(module) > 1 and module[0] == "src":
+            modules.add(".".join(module[1:]))
         with path.open(encoding="utf-8") as handle:
             tree = ast.parse(handle.read())
         symbols.update(

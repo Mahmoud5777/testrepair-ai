@@ -1,0 +1,1 @@
+# Résultats\n\nInsérer uniquement les résultats issus d'une campagne réellement exécutée. Ne pas inventer de chiffres.\n

@@ -1,0 +1,11 @@
+--- a/tests/test_library.py
++++ b/tests/test_library.py
+@@ -5,7 +5,7 @@
+     library = Library()
+     library.add_book("B7", "Algorithmique", 3)
+ 
+-    result = library.find_book("B7")
++    result = library.get_book("B7")
+ 
+     assert (result.book_id, result.title, result.copies) == ("B7", "Algorithmique", 3)
+ 

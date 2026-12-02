@@ -67,7 +67,7 @@ def load_scenario(path: Path) -> Scenario:
         tests = _read_tree(path / "tests", tests=True)
         available_tests = {
             file.path for file in tests
-            if PurePosixPath(file.path).name.startswith("test_")
+            if PurePosixPath(file.path).name.startswith(("test_", "case_"))
         }
         allowed = manifest.get("allowed_test_files")
         if (
@@ -75,7 +75,7 @@ def load_scenario(path: Path) -> Scenario:
             or any(not isinstance(name, str) or name not in available_tests for name in allowed)
             or len(set(allowed)) != len(allowed)
         ):
-            raise ScenarioError("allowed_test_files must list distinct existing tests/test_*.py files")
+            raise ScenarioError("allowed_test_files must list distinct existing tests/test_*.py or tests/case_*.py files")
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ScenarioError(f"Cannot read scenario {path.name}: {exc}") from exc
     return Scenario(path.name, requirements, before, after, tests, frozenset(allowed))
