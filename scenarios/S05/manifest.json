@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "scenario_id": "S05",
+  "title": "Changement de l'exception pour un livre absent",
+  "description": "Le contrat documenté utilise désormais UnknownBookError à la place de BookNotFoundError.",
+  "requirements_file": "requirements.md",
+  "before_dir": "before",
+  "after_dir": "after",
+  "tests_dir": "tests",
+  "attempt_limit": 2
+}

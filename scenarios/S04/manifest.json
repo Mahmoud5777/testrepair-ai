@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "scenario_id": "S04",
+  "title": "Déplacement de la classe Library",
+  "description": "La classe Library est déplacée vers le module catalog.library ; son comportement métier reste identique.",
+  "requirements_file": "requirements.md",
+  "before_dir": "before",
+  "after_dir": "after",
+  "tests_dir": "tests",
+  "attempt_limit": 2
+}
