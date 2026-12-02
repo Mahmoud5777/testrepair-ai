@@ -1,0 +1,26 @@
+{
+  "S04": {
+    "category": "test_obsolete",
+    "reason": "Le déplacement de classe est explicitement annoncé dans les exigences cibles."
+  },
+  "S05": {
+    "category": "test_obsolete",
+    "reason": "Le nouveau type d'exception pour livre inexistant est explicitement documenté."
+  },
+  "S06": {
+    "category": "test_obsolete",
+    "reason": "La limite cible est explicitement passée de trois à cinq emprunts actifs."
+  },
+  "S09": {
+    "category": "bug_probable",
+    "reason": "Le doublon d'identifiant doit toujours être rejeté selon MET-01."
+  },
+  "S10": {
+    "category": "bug_probable",
+    "reason": "Un retour en double doit être interdit et le stock ne doit jamais dépasser le total selon MET-06."
+  },
+  "S12": {
+    "category": "incertain",
+    "reason": "La représentation change mais les exigences ne précisent pas si le comportement change."
+  }
+}
