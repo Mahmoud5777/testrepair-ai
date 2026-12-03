@@ -4,10 +4,9 @@ from __future__ import annotations
 
 import json
 from dataclasses import asdict, is_dataclass
+from importlib.resources import files
 from pathlib import Path
 from typing import Any
-
-PROMPT_DIR = Path(__file__).resolve().parents[3] / "prompts"
 
 ALLOWED_FIELDS = (
     "schema_version",
@@ -77,11 +76,8 @@ def build_prompt(context: dict, variant: str = "P1") -> str:
         indent=2,
     )
 
-    template_path = PROMPT_DIR / (
-        "p1.txt" if variant == "P1" else "p2.txt"
-    )
-
-    template = template_path.read_text(encoding="utf-8")
+    template_name = "p1.txt" if variant == "P1" else "p2.txt"
+    template = files("testrepair.ai").joinpath("prompts", template_name).read_text(encoding="utf-8")
 
     # Inject the public context. If the template has no placeholder,
     # append the context explicitly.

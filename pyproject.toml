@@ -15,6 +15,10 @@ testrepair = "testrepair.cli:main"
 where = ["src", "."]
 include = ["testrepair", "testrepair.*", "contracts"]
 
+[tool.setuptools.package-data]
+"testrepair.ai" = ["prompts/*.txt"]
+"contracts" = ["*.schema.json"]
+
 [tool.pytest.ini_options]
 testpaths = ["sut/tests", "tests"]
 pythonpath = ["."]

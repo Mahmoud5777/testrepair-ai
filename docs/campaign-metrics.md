@@ -2,7 +2,7 @@
 
 API :
 ```python
-from src.testrepair.evaluation.metrics_campaign import compute_metrics, export_metrics
+from testrepair.evaluation.metrics_campaign import compute_metrics, export_metrics
 metrics = compute_metrics(results, labels)
 export_metrics(metrics, "reports/campaign_metrics.json",
                "reports/campaign_metrics.csv")

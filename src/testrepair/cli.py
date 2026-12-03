@@ -11,6 +11,7 @@ from pathlib import Path
 
 from contracts.models import ModelSettings, RunResult
 
+from .evaluation.report_cli import add_report_arguments, run_report
 from .pipeline.demo import demo_analyze
 from .pipeline.runner import list_scenarios, run_scenario, verify_scenario
 from .pipeline.scenarios import SCENARIO_ID
@@ -85,7 +86,16 @@ def main(argv: list[str] | None = None) -> int:
     _scenario_options(verify)
     summary = commands.add_parser("summary", help="summarize technical results")
     summary.add_argument("results", type=Path, nargs="?", default=Path("results"))
+    report = commands.add_parser("report", help="evaluate runs and compare P1/P2")
+    add_report_arguments(report)
     args = parser.parse_args(argv)
+
+    if args.command == "report":
+        try:
+            return run_report(args, report)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            print(exc, file=sys.stderr)
+            return 1
 
     if args.command == "summary":
         try:

@@ -10,10 +10,21 @@ python3 -m venv .venv
 .venv/bin/testrepair verify
 .venv/bin/testrepair run-all --variant P1 --results results/demo/P1
 .venv/bin/testrepair run-all --variant P2 --results results/demo/P2
-.venv/bin/python evaluation/run_campaign_report.py --results results/demo --labels evaluation/labels.json --output reports/demo
+.venv/bin/testrepair report --results results/demo --labels evaluation/labels.json --output reports/demo
 ```
 
 Les sous-commandes sont aussi accessibles via `python -m testrepair.cli` avec le Python de l’environnement virtuel. Utiliser un dossier `--results` neuf pour compter une seule campagne.
+
+## Installer comme outil
+
+Pour une installation dans un environnement virtuel sans lien éditable avec le dépôt, lancer `python -m pip install .` depuis la racine avec cet environnement activé. Le paquet contient la commande et les deux prompts. Les scénarios et les références restent dans le dépôt de données. Depuis un autre répertoire, passer leurs chemins explicitement. Exemple PowerShell avec l’environnement virtuel activé.
+
+~~~powershell
+$depot = "C:/chemin/vers/testrepair-ai"
+testrepair verify --scenarios "$depot/scenarios"
+testrepair run S01 --scenarios "$depot/scenarios" --results results/essai
+testrepair report --results results/essai --labels "$depot/evaluation/labels.json" --output reports/essai
+~~~
 
 ## Lire le résultat
 
