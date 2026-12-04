@@ -1,0 +1,36 @@
+__pycache__/
+.pytest_cache/
+.venv/
+*.egg-info/
+build/
+dist/
+results/
+.env
+# Python
+*.py[cod]
+*.pyd
+*.so
+
+# Virtual environments
+venv/
+env/
+# Test and coverage
+.coverage
+htmlcov/
+# IDE
+.vscode/
+.idea/
+# Environment variables and secrets
+.env.*
+!.env.example
+# Generated outputs
+reports/*
+!reports/ai/
+reports/ai/*
+!reports/ai/campaign_report.json
+!reports/ai/campaign_metrics.csv
+!reports/ai/campaign_report.md
+*.log
+# OS
+.DS_Store
+Thumbs.db

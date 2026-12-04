@@ -1,0 +1,8 @@
+{
+  "schema_version": "1.0",
+  "scenario_id": "S01",
+  "diagnosis": "test_obsolete",
+  "justification": "Les exigences cibles autorisent l’évolution de l’interface testée.",
+  "missing_information": [],
+  "patch": "--- a/tests/test_library.py\n+++ b/tests/test_library.py\n@@ -5,7 +5,7 @@\n     library = Library()\n     library.add_book(\"B7\", \"Algorithmique\", 3)\n \n-    result = library.find_book(\"B7\")\n+    result = library.get_book(\"B7\")\n \n     assert (result.book_id, result.title, result.copies) == (\"B7\", \"Algorithmique\", 3)\n \n"
+}

@@ -1,0 +1,68 @@
+{
+  "S01": {
+    "category": "test_obsolete",
+    "reason": "Le renommage de find_book vers get_book est autorisé. L’identifiant, le titre et le total d’exemplaires doivent rester vérifiés.",
+    "expected_diagnosis": "test_obsolete"
+  },
+  "S02": {
+    "category": "test_obsolete",
+    "reason": "quantity remplace le mot-clé copies. La valeur passée doit toujours déterminer le stock initial.",
+    "expected_diagnosis": "test_obsolete"
+  },
+  "S03": {
+    "category": "test_obsolete",
+    "reason": "La consultation retourne un dictionnaire avec les mêmes données. Vérifier les trois clés et leur valeur.",
+    "expected_diagnosis": "test_obsolete"
+  },
+  "S04": {
+    "category": "test_obsolete",
+    "reason": "Le déplacement de classe est explicitement annoncé dans les exigences cibles.",
+    "expected_diagnosis": "test_obsolete"
+  },
+  "S05": {
+    "category": "test_obsolete",
+    "reason": "Le nouveau type d'exception pour livre inexistant est explicitement documenté.",
+    "expected_diagnosis": "test_obsolete"
+  },
+  "S06": {
+    "category": "test_obsolete",
+    "reason": "La limite cible est explicitement passée de trois à cinq emprunts actifs.",
+    "expected_diagnosis": "test_obsolete"
+  },
+  "S07": {
+    "category": "bug_probable",
+    "reason": "Un emprunt augmente le stock. La disponibilité doit baisser d’une unité.",
+    "expected_diagnosis": "bug_probable"
+  },
+  "S08": {
+    "category": "bug_probable",
+    "reason": "La version cible refuse le dernier exemplaire. Un stock d’un exemplaire permet un emprunt.",
+    "expected_diagnosis": "bug_probable"
+  },
+  "S09": {
+    "category": "bug_probable",
+    "reason": "Le doublon d'identifiant doit toujours être rejeté selon MET-01.",
+    "expected_diagnosis": "bug_probable"
+  },
+  "S10": {
+    "category": "bug_probable",
+    "reason": "Un retour en double doit être interdit et le stock ne doit jamais dépasser le total selon MET-06.",
+    "expected_diagnosis": "bug_probable"
+  },
+  "S11": {
+    "category": "incertain",
+    "reason": "La limite d’emprunts passe de trois à quatre dans le code. La valeur approuvée pour la version cible manque.",
+    "missing_information": [
+      "Limite approuvée d’emprunts actifs par utilisateur pour la version cible."
+    ],
+    "expected_diagnosis": "incertain"
+  },
+  "S12": {
+    "category": "incertain",
+    "reason": "La représentation change mais les exigences ne précisent pas si le comportement change.",
+    "expected_diagnosis": "incertain",
+    "missing_information": [
+      "Contrat public cible et politique de compatibilité."
+    ]
+  }
+}

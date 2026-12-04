@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "run_id": "08b206e2859c4bd99fd235818fcdcfe3",
+  "scenario_id": "S01",
+  "requirements": "# Exigences de la version cible\n\nDans la version cible, `get_book(book_id) -> Book` remplace `find_book`. Le livre retourné conserve les mêmes champs et valeurs.\n\nLes autres règles métier de la bibliothèque restent applicables. Le titre, l’identifiant du livre et le nombre total d’exemplaires restent accessibles.\n",
+  "source_files": [
+    {
+      "path": "library.py",
+      "content": "\"\"\"In-memory library used by the TestRepair AI scenarios.\"\"\"\n\nfrom dataclasses import dataclass\nfrom itertools import count\n\n\nclass LibraryError(Exception):\n    \"\"\"A library rule prevented an operation.\"\"\"\n\n\nclass DuplicateBookError(LibraryError):\n    \"\"\"The catalog already contains this book ID.\"\"\"\n\n\nclass InvalidCopiesError(LibraryError):\n    \"\"\"The number of copies must be a strictly positive integer.\"\"\"\n\n\nclass BookNotFoundError(LibraryError):\n    \"\"\"The catalog does not contain this book ID.\"\"\"\n\n\nclass BookUnavailableError(LibraryError):\n    \"\"\"All copies of this book are on loan.\"\"\"\n\n\nclass LoanLimitError(LibraryError):\n    \"\"\"The user has reached the active loan limit.\"\"\"\n\n\nclass LoanNotActiveError(LibraryError):\n    \"\"\"The loan ID is unknown or the loan was already returned.\"\"\"\n\n\n@dataclass(frozen=True)\nclass Book:\n    book_id: str\n    title: str\n    copies: int\n\n\n@dataclass(frozen=True)\nclass _Loan:\n    user_id: str\n    book_id: str\n\n\nclass Library:\n    \"\"\"Catalog and loans for a single library.\"\"\"\n\n    def __init__(self) -> None:\n        self._books: dict[str, Book] = {}\n        self._active_loans: dict[str, _Loan] = {}\n        self._loan_ids = count(1)\n\n    def add_book(self, book_id: str, title: str, copies: int) -> None:\n        if book_id in self._books:\n            raise DuplicateBookError(f\"Book {book_id!r} already exists\")\n        if not isinstance(copies, int) or isinstance(copies, bool) or copies <= 0:\n            raise InvalidCopiesError(\"Copies must be a strictly positive integer\")\n        self._books[book_id] = Book(book_id, title, copies)\n\n    def get_book(self, book_id: str) -> Book:\n        try:\n            return self._books[book_id]\n        except KeyError:\n            raise BookNotFoundError(f\"Unknown book {book_id!r}\") from None\n\n    def available_copies(self, book_id: str) -> int:\n        book = self.get_book(book_id)\n        borrowed_copies = sum(\n            loan.book_id == book_id for loan in self._active_loans.values()\n        )\n        return book.copies - borrowed_copies\n\n    def borrow_book(self, user_id: str, book_id: str) -> str:\n        if self.available_copies(book_id) == 0:\n            raise BookUnavailableError(f\"No available copies of book {book_id!r}\")\n\n        active_loan_count = sum(\n            loan.user_id == user_id for loan in self._active_loans.values()\n        )\n        if active_loan_count >= 3:\n            raise LoanLimitError(f\"User {user_id!r} already has three active loans\")\n\n        loan_id = f\"L{next(self._loan_ids)}\"\n        self._active_loans[loan_id] = _Loan(user_id, book_id)\n        return loan_id\n\n    def return_book(self, loan_id: str) -> None:\n        try:\n            del self._active_loans[loan_id]\n        except KeyError:\n            raise LoanNotActiveError(f\"Loan {loan_id!r} is not active\") from None\n"
+    }
+  ],
+  "test_files": [
+    {
+      "path": "tests/test_library.py",
+      "content": "from library import Library\n\n\ndef test_lookup_returns_the_expected_book():\n    library = Library()\n    library.add_book(\"B7\", \"Algorithmique\", 3)\n\n    result = library.find_book(\"B7\")\n\n    assert (result.book_id, result.title, result.copies) == (\"B7\", \"Algorithmique\", 3)\n\n\ndef test_new_book_has_its_initial_stock():\n    library = Library()\n    library.add_book(\"B2\", \"Git\", 2)\n\n    assert library.available_copies(\"B2\") == 2\n"
+    }
+  ],
+  "failures": [
+    {
+      "nodeid": "test_library.py::test_lookup_returns_the_expected_book",
+      "phase": "test",
+      "message": "AttributeError: 'Library' object has no attribute 'find_book'. Did you mean: 'add_book'?",
+      "traceback": "tests\\test_library.py:8: in test_lookup_returns_the_expected_book\n    result = library.find_book(\"B7\")\n             ^^^^^^^^^^^^^^^^^\nE   AttributeError: 'Library' object has no attribute 'find_book'. Did you mean: 'add_book'?"
+    }
+  ],
+  "code_diff": "diff --git a/before/library.py b/after/library.py\nindex 9def98b..dc736c6 100644\n--- a/before/library.py\n+++ b/after/library.py\n@@ -60,14 +60,14 @@ class Library:\n             raise InvalidCopiesError(\"Copies must be a strictly positive integer\")\n         self._books[book_id] = Book(book_id, title, copies)\n \n-    def find_book(self, book_id: str) -> Book:\n+    def get_book(self, book_id: str) -> Book:\n         try:\n             return self._books[book_id]\n         except KeyError:\n             raise BookNotFoundError(f\"Unknown book {book_id!r}\") from None\n \n     def available_copies(self, book_id: str) -> int:\n-        book = self.find_book(book_id)\n+        book = self.get_book(book_id)\n         borrowed_copies = sum(\n             loan.book_id == book_id for loan in self._active_loans.values()\n         )\n",
+  "attempt": 1
+}

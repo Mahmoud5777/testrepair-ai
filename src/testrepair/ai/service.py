@@ -1,0 +1,276 @@
+
+"""AI orchestration service compatible with typed and legacy APIs."""
+from __future__ import annotations
+
+import json
+import re
+import time
+from dataclasses import asdict
+from pathlib import Path
+from typing import Any
+
+from contracts.models import AnalysisRecord as PipelineRecord
+from contracts.models import ModelSettings as PipelineSettings
+from contracts.models import RepairContext as PipelineContext
+from contracts.models import RepairProposal as PipelineProposal
+
+from testrepair.ai.prompt_builder import build_prompt
+from testrepair.ai.provider import AIProvider, ProviderError
+from testrepair.ai.real_provider import OpenAICompatibleProvider
+from testrepair.ai.response_parser import parse_proposal
+from testrepair.contracts import (
+    AnalysisRecord,
+    ModelSettings,
+    RepairContext,
+    RepairProposal,
+)
+
+
+class AIService:
+    def __init__(
+        self,
+        provider: Any,
+        log_dir: str | Path | None = "results/prompt_logs",
+        timeout: float = 60,
+    ) -> None:
+        self.provider = provider
+        self.log_dir = Path(log_dir) if log_dir is not None else None
+        self.timeout = timeout
+
+    def analyze(
+        self,
+        context: RepairContext | dict[str, Any],
+        settings: ModelSettings | str | None = None,
+        *,
+        prompt_variant: str | None = None,
+    ) -> AnalysisRecord | dict[str, Any]:
+
+        typed_call = isinstance(context, RepairContext)
+
+        # Preserve the historical distinction between positional and
+        # keyword usage of the legacy API.
+        positional_legacy_call = (
+            not typed_call
+            and isinstance(settings, str)
+            and prompt_variant is None
+        )
+
+        if typed_call:
+            effective = (
+                settings
+                if isinstance(settings, ModelSettings)
+                else ModelSettings()
+            )
+            context_dict = context.to_dict()
+            variant = effective.prompt_variant
+            timeout = effective.timeout_seconds
+            log_dir = Path(effective.log_dir)
+        else:
+            context_dict = dict(context)
+
+            if isinstance(settings, ModelSettings):
+                variant = settings.prompt_variant
+                timeout = settings.timeout_seconds
+                log_dir = Path(settings.log_dir)
+            else:
+                variant = (
+                    prompt_variant
+                    or (settings if isinstance(settings, str) else "P1")
+                )
+                timeout = self.timeout
+                log_dir = self.log_dir
+
+        result = self._analyze_dict(
+            context_dict,
+            prompt_variant=variant,
+            timeout=timeout,
+            log_dir=log_dir,
+        )
+
+        if not typed_call:
+            result["technical_status"] = (
+                "analyzed" if positional_legacy_call
+                else "success" if result["technical_status"] == "analyzed"
+                else result["technical_status"]
+            )
+            return result
+
+        proposal_data = result.get("proposal")
+        proposal = None
+
+        if proposal_data is not None:
+            proposal = RepairProposal(
+                schema_version=proposal_data["schema_version"],
+                scenario_id=proposal_data["scenario_id"],
+                diagnosis=proposal_data["diagnosis"],
+                justification=proposal_data["justification"],
+                missing_information=tuple(
+                    proposal_data["missing_information"]
+                ),
+                patch=proposal_data["patch"],
+            )
+
+        typed_status = (
+            "success"
+            if result["technical_status"] == "analyzed"
+            else result["technical_status"]
+        )
+
+        return AnalysisRecord(
+            proposal=proposal,
+            technical_status=typed_status,
+            run_id=str(context_dict.get("run_id", "")),
+            model_id=result.get("model_id", "unknown"),
+            duration_seconds=float(result.get("duration_seconds", 0.0)),
+            token_usage=result.get("token_usage"),
+            cost=result.get("cost"),
+            error=result.get("error"),
+            metadata={
+                "prompt_variant": variant,
+                "attempt": context_dict.get("attempt", 1),
+                "prompt_log_path": result.get("log_path"),
+            },
+        )
+
+    def _analyze_dict(
+        self,
+        context: dict[str, Any],
+        *,
+        prompt_variant: str,
+        timeout: float,
+        log_dir: Path | None,
+    ) -> dict[str, Any]:
+
+        started = time.perf_counter()
+
+        prompt = ""
+        raw_text = ""
+        parsed = None
+        response = None
+        error = None
+        technical_status = "success"
+
+        try:
+            prompt = build_prompt(context, variant=prompt_variant)
+
+            response = self.provider.generate(
+                prompt,
+                timeout=timeout,
+            )
+
+            raw_text = response.raw_text
+
+            parsed = parse_proposal(
+                raw_text,
+                expected_scenario_id=context.get("scenario_id"),
+            )
+
+            technical_status = "analyzed"
+
+        except Exception as exc:
+            error = f"{type(exc).__name__}: {exc}"
+            technical_status = (
+                "timeout" if isinstance(exc, TimeoutError)
+                else "invalid_response" if response is not None
+                else "provider_error"
+            )
+
+        duration = time.perf_counter() - started
+
+        model_id = getattr(
+            response,
+            "model_id",
+            getattr(self.provider, "model_id", "unknown"),
+        )
+
+        token_usage = getattr(response, "token_usage", None)
+        cost = getattr(response, "cost", None)
+
+        run_id = str(context.get("run_id", "unknown-run"))
+        attempt = context.get("attempt", 1)
+        log_path = None
+        if log_dir is not None:
+            log_dir.mkdir(parents=True, exist_ok=True)
+
+            safe_run_id = re.sub(
+                r"[^A-Za-z0-9_.-]+",
+                "_",
+                run_id,
+            )[:100] or "run"
+
+            log_path = log_dir / (
+                f"{safe_run_id}_{prompt_variant}_attempt{attempt}.json"
+            )
+
+            log_payload = {
+                "run_id": run_id,
+                "scenario_id": context.get("scenario_id"),
+                "prompt_variant": prompt_variant,
+                "model_id": model_id,
+                "attempt": attempt,
+                "prompt": prompt,
+                "raw_response": raw_text,
+                "parsed_response": parsed,
+                "technical_status": technical_status,
+                "duration_seconds": duration,
+                "token_usage": token_usage,
+                "cost": cost,
+                "error": error,
+            }
+
+            log_path.write_text(
+                json.dumps(
+                    log_payload,
+                    ensure_ascii=False,
+                    indent=2,
+                    default=str,
+                ),
+                encoding="utf-8",
+            )
+
+        return {
+            "proposal": parsed,
+            "technical_status": technical_status,
+            "run_id": run_id,
+            "model_id": model_id,
+            "duration_seconds": duration,
+            "token_usage": token_usage,
+            "cost": cost,
+            "error": error,
+            "log_path": str(log_path) if log_path is not None else None,
+            "prompt": prompt,
+            "raw_response": raw_text,
+        }
+
+
+def analyze_with_provider(
+    context: PipelineContext, settings: PipelineSettings, provider: AIProvider,
+) -> PipelineRecord:
+    # The pipeline stores this trace with its own attempt and result files.
+    service = AIService(provider, log_dir=None, timeout=settings.timeout_seconds)
+    data = service.analyze(asdict(context), prompt_variant=settings.prompt_variant)
+    proposal = data["proposal"]
+    if proposal is not None:
+        proposal = PipelineProposal(
+            **{**proposal, "missing_information": tuple(proposal["missing_information"])},
+        )
+    error_kind = data["technical_status"] if data["error"] else None
+    return PipelineRecord(
+        proposal=proposal,
+        error=data["error"], error_kind=error_kind,
+        prompt=data["prompt"], raw_response=data["raw_response"],
+        duration_seconds=data["duration_seconds"], token_usage=data["token_usage"],
+        cost=data["cost"],
+    )
+
+
+def analyze(context: PipelineContext, settings: PipelineSettings) -> PipelineRecord:
+    """Run Part B's real provider through Part A's public contract."""
+    try:
+        provider = OpenAICompatibleProvider(
+            model=None if settings.model_id == "configured-provider" else settings.model_id,
+            temperature=settings.temperature,
+        )
+    except ProviderError as exc:
+        return PipelineRecord(error=str(exc), error_kind="provider_error")
+    return analyze_with_provider(context, settings, provider)

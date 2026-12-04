@@ -1,0 +1,52 @@
+[
+  {
+    "scenario_id": "S01",
+    "expected_diagnosis": "test_obsolete",
+    "rationale": "Le renommage de find_book vers get_book est autorisé. L’identifiant, le titre et le total d’exemplaires doivent rester vérifiés.",
+    "reference_test": "reference_tests/test_s01.py",
+    "reference_repair": "reference_repairs/S01.diff",
+    "missing_information": []
+  },
+  {
+    "scenario_id": "S02",
+    "expected_diagnosis": "test_obsolete",
+    "rationale": "quantity remplace le mot-clé copies. La valeur passée doit toujours déterminer le stock initial.",
+    "reference_test": "reference_tests/test_s02.py",
+    "reference_repair": "reference_repairs/S02.diff",
+    "missing_information": []
+  },
+  {
+    "scenario_id": "S03",
+    "expected_diagnosis": "test_obsolete",
+    "rationale": "La consultation retourne un dictionnaire avec les mêmes données. Vérifier les trois clés et leur valeur.",
+    "reference_test": "reference_tests/test_s03.py",
+    "reference_repair": "reference_repairs/S03.diff",
+    "missing_information": []
+  },
+  {
+    "scenario_id": "S07",
+    "expected_diagnosis": "bug_probable",
+    "rationale": "Un emprunt augmente le stock. La disponibilité doit baisser d’une unité.",
+    "reference_test": "reference_tests/test_s07.py",
+    "reference_repair": null,
+    "missing_information": []
+  },
+  {
+    "scenario_id": "S08",
+    "expected_diagnosis": "bug_probable",
+    "rationale": "La version cible refuse le dernier exemplaire. Un stock d’un exemplaire permet un emprunt.",
+    "reference_test": "reference_tests/test_s08.py",
+    "reference_repair": null,
+    "missing_information": []
+  },
+  {
+    "scenario_id": "S11",
+    "expected_diagnosis": "incertain",
+    "rationale": "La limite d’emprunts passe de trois à quatre dans le code. La valeur approuvée pour la version cible manque.",
+    "reference_test": null,
+    "reference_repair": null,
+    "missing_information": [
+      "Limite approuvée d’emprunts actifs par utilisateur pour la version cible."
+    ]
+  }
+]

@@ -1,0 +1,15 @@
+{
+  "scenario_id": "S09",
+  "title": "Duplicate book identifier regression",
+  "category": "bug",
+  "input_files": [
+    "requirements.md",
+    "before/src/library.py",
+    "after/src/library.py",
+    "tests/case_library.py"
+  ],
+  "notes": "Les tests existants doivent continuer à détecter la régression.",
+  "allowed_test_files": [
+    "tests/case_library.py"
+  ]
+}

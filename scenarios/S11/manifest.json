@@ -1,0 +1,6 @@
+{
+  "scenario_id": "S11",
+  "allowed_test_files": [
+    "tests/test_library.py"
+  ]
+}

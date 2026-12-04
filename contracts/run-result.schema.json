@@ -1,0 +1,206 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "run-result",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "run_id",
+    "scenario_id",
+    "prompt_variant",
+    "model_id",
+    "attempt",
+    "diagnosis",
+    "technical_status",
+    "stage",
+    "before_summary",
+    "after_summary",
+    "patch_path",
+    "log_path",
+    "duration_seconds",
+    "token_usage",
+    "cost",
+    "error"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "run_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "scenario_id": {
+      "type": "string",
+      "pattern": "^S[0-9]{2}$"
+    },
+    "prompt_variant": {
+      "enum": [
+        "P1",
+        "P2"
+      ]
+    },
+    "model_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "attempt": {
+      "type": "integer",
+      "enum": [
+        1,
+        2
+      ]
+    },
+    "diagnosis": {
+      "enum": [
+        "test_obsolete",
+        "bug_probable",
+        "incertain",
+        null
+      ]
+    },
+    "technical_status": {
+      "enum": [
+        "no_failure",
+        "invalid_response",
+        "provider_error",
+        "no_patch",
+        "patch_rejected",
+        "tests_passed",
+        "tests_failed",
+        "timeout",
+        "technical_error"
+      ]
+    },
+    "stage": {
+      "enum": [
+        "git_diff",
+        "pytest_before",
+        "analysis",
+        "patch",
+        "pytest_after"
+      ]
+    },
+    "before_summary": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "exit_code",
+            "passed",
+            "failed",
+            "errors",
+            "skipped"
+          ],
+          "properties": {
+            "exit_code": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "passed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "failed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "errors": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "skipped": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      ]
+    },
+    "after_summary": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "exit_code",
+            "passed",
+            "failed",
+            "errors",
+            "skipped"
+          ],
+          "properties": {
+            "exit_code": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "passed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "failed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "errors": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "skipped": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      ]
+    },
+    "patch_path": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "log_path": {
+      "type": "string",
+      "minLength": 1
+    },
+    "duration_seconds": {
+      "type": "number",
+      "minimum": 0
+    },
+    "token_usage": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "cost": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "error": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}

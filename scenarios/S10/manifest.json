@@ -1,0 +1,15 @@
+{
+  "scenario_id": "S10",
+  "title": "Double return inventory regression",
+  "category": "bug",
+  "input_files": [
+    "requirements.md",
+    "before/src/loan_service.py",
+    "after/src/loan_service.py",
+    "tests/case_loan_service.py"
+  ],
+  "notes": "Le deuxième retour doit rester interdit et sans effet sur le stock.",
+  "allowed_test_files": [
+    "tests/case_loan_service.py"
+  ]
+}

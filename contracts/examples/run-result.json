@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "run_id": "08b206e2859c4bd99fd235818fcdcfe3",
+  "scenario_id": "S01",
+  "prompt_variant": "P1",
+  "model_id": "simulated",
+  "attempt": 1,
+  "diagnosis": "test_obsolete",
+  "technical_status": "tests_passed",
+  "stage": "pytest_after",
+  "before_summary": {
+    "exit_code": 1,
+    "passed": 1,
+    "failed": 1,
+    "errors": 0,
+    "skipped": 0
+  },
+  "after_summary": {
+    "exit_code": 0,
+    "passed": 2,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "patch_path": "attempt-1/proposal.diff",
+  "log_path": "attempt-1/attempt.json",
+  "duration_seconds": 2.135988,
+  "token_usage": null,
+  "cost": null,
+  "error": null
+}

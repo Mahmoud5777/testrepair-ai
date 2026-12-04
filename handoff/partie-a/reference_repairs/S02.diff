@@ -1,0 +1,11 @@
+--- a/tests/test_library.py
++++ b/tests/test_library.py
+@@ -3,7 +3,7 @@
+ 
+ def test_keyword_sets_the_initial_stock():
+     library = Library()
+-    library.add_book("B7", "Algorithmique", copies=3)
++    library.add_book("B7", "Algorithmique", quantity=3)
+ 
+     assert library.available_copies("B7") == 3
+ 
