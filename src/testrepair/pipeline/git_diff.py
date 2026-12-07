@@ -9,9 +9,11 @@ from .scenarios import Scenario
 from .workspace import write_files
 
 
-def git_environment() -> dict[str, str]:
-    env = {key: value for key, value in os.environ.items() if not key.upper().startswith("GIT_")}
+def git_environment(workspace: Path) -> dict[str, str]:
+    names = {"PATH", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "TEMP", "TMP", "TMPDIR"}
+    env = {key: value for key, value in os.environ.items() if key.upper() in names}
     env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, LC_ALL="C")
+    env["GIT_CEILING_DIRECTORIES"] = str(workspace.resolve().parent)
     return env
 
 
@@ -24,7 +26,7 @@ def source_diff(scenario: Scenario) -> str:
             ["git", "diff", "--no-index", "--no-color", "--no-ext-diff", "--no-textconv",
              "--", "before", "after"],
             cwd=root, capture_output=True, encoding="utf-8", errors="replace",
-            env=git_environment(), timeout=10,
+            env=git_environment(root), timeout=10,
         )
     if result.returncode not in (0, 1):
         raise RuntimeError(f"git diff failed: {result.stderr.strip()}")

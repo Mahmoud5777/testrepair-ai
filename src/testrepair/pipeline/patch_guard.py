@@ -1,16 +1,20 @@
-"""Validate a unified diff and check edited tests before re-execution."""
+"""Validate and apply test-only unified diffs to an isolated workspace."""
 
 import ast
 import re
 import subprocess
 from collections import Counter
+from difflib import unified_diff
+from io import StringIO
 from pathlib import Path
 
 from .git_diff import git_environment
+from .scenarios import FILE_PATH
 
 MAX_PATCH_BYTES = 65536
-HUNK = re.compile(r"@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@.*")
+HUNK = re.compile(r"@@ -([0-9]{1,9})(?:,([0-9]{1,9}))? \+([0-9]{1,9})(?:,([0-9]{1,9}))? @@.*")
 METADATA = re.compile(r"index [0-9a-f]+\.\.[0-9a-f]+(?: 100644)?")
+NO_NEWLINE = "\\ No newline at end of file"
 BLOCKED = {"skip", "skipif", "xfail", "importorskip", "usefixtures", "filterwarnings"}
 SAFE_CALLS = {"range", "len", "set", "list", "tuple", "dict", "sorted", "isinstance"}
 
@@ -19,52 +23,116 @@ class PatchError(ValueError):
     """A submitted diff is outside the supported test changes."""
 
 
-def _check_paths(patch: str, allowed: frozenset[str]) -> set[str]:
-    targets: set[str] = set()
-    # Git checks hunk applicability. Track counts here so hunk text cannot
-    # be interpreted as a file header or as Git metadata.
-    lines = iter(patch.split("\n"))
-    line = next(lines, "")
-    while line:
-        git_header = None
-        if line.startswith("diff --git "):
-            git_header = line
-            line = next(lines, "")
-            if METADATA.fullmatch(line):
-                line = next(lines, "")
-        if not line.startswith("--- a/"):
-            raise PatchError("Expected an existing file in a unified diff")
-        target = line.removeprefix("--- a/")
-        if target not in allowed or target in targets:
-            raise PatchError(f"Path is not an authorized test file: {target!r}")
-        if git_header and git_header != f"diff --git a/{target} b/{target}":
-            raise PatchError("The Git header must match the test path")
-        if next(lines, "") != f"+++ b/{target}":
-            raise PatchError("Renaming, adding and deleting files is prohibited")
-        targets.add(target)
-        line = next(lines, "")
-        if not HUNK.fullmatch(line):
+def _file_header(lines: list[str], cursor: int, allowed: frozenset[str]) -> tuple[str, int]:
+    git_header = None
+    if lines[cursor].startswith("diff --git "):
+        git_header = lines[cursor]
+        cursor += 1
+        if cursor < len(lines) and METADATA.fullmatch(lines[cursor]):
+            cursor += 1
+    if cursor + 1 >= len(lines) or not lines[cursor].startswith("--- a/"):
+        raise PatchError("Expected an existing file in a unified diff")
+    target = lines[cursor].removeprefix("--- a/")
+    if target not in allowed or not target.startswith("tests/") or not FILE_PATH.fullmatch(target):
+        raise PatchError(f"Path is not an authorized test file: {target!r}")
+    if git_header and git_header != f"diff --git a/{target} b/{target}":
+        raise PatchError("The Git header must match the test path")
+    if lines[cursor + 1] != f"+++ b/{target}":
+        raise PatchError("Renaming, adding and deleting files is prohibited")
+    return target, cursor + 2
+
+
+def _sides(body: list[str]) -> tuple[list[str], list[str]]:
+    old_side, new_side = [], []
+    previous = ""
+    for line in body:
+        if line == NO_NEWLINE and previous:
+            if previous != "+":
+                old_side[-1] = old_side[-1].removesuffix("\n")
+            if previous != "-":
+                new_side[-1] = new_side[-1].removesuffix("\n")
+            previous = ""
+            continue
+        marker = line[:1]
+        if marker not in {" ", "+", "-"}:
+            raise PatchError("Malformed diff hunk")
+        value = line[1:] + "\n"
+        if marker != "+":
+            old_side.append(value)
+        if marker != "-":
+            new_side.append(value)
+        previous = marker
+    if not old_side or old_side == new_side:
+        raise PatchError("Expected a change with an old-side anchor")
+    return old_side, new_side
+
+
+def _anchor(original: list[str], old: list[str], header: re.Match | None) -> int:
+    if header:
+        start = int(header[1]) - 1
+        if start < 0 or (int(header[3]) < 1 and header[4] != "0"):
+            raise PatchError("Invalid numbered hunk")
+        if original[start:start + len(old)] == old:
+            return start
+    positions = [
+        pos for pos in range(len(original) - len(old) + 1)
+        if original[pos] == old[0] and original[pos:pos + len(old)] == old
+    ]
+    if len(positions) != 1:
+        raise PatchError("Cannot safely infer hunk location: old-side context is not unique or is absent")
+    return positions[0]
+
+
+def _read_edits(patch: str, workspace: Path, allowed: frozenset[str]) -> dict[str, tuple[str, str]]:
+    lines = patch.rstrip("\n").split("\n")
+    edits = {}
+    cursor = 0
+    while cursor < len(lines):
+        target, cursor = _file_header(lines, cursor, allowed)
+        if target in edits:
+            raise PatchError(f"Repeated file in patch: {target!r}")
+        path = workspace / target
+        if not path.is_file() or path.is_symlink() or path.resolve() != path:
+            raise PatchError("Expected a regular test file inside the workspace")
+        original_text = path.read_bytes().decode("utf-8")
+        original = StringIO(original_text).readlines()
+        updated: list[str] = []
+        previous_end = 0
+        first_hunk = cursor
+        while cursor < len(lines) and not lines[cursor].startswith(("--- a/", "diff --git ")):
+            header = HUNK.fullmatch(lines[cursor])
+            if not header and lines[cursor] != "@@":
+                raise PatchError("Expected a unified diff hunk")
+            cursor += 1
+            start = cursor
+            while cursor < len(lines) and not lines[cursor].startswith(("@@", "--- a/", "diff --git ")):
+                cursor += 1
+            old_side, new_side = _sides(lines[start:cursor])
+            if header and (int(header[2] or "1"), int(header[4] or "1")) != (
+                len(old_side), len(new_side),
+            ):
+                raise PatchError("Malformed diff hunk size")
+            position = _anchor(original, old_side, header)
+            if position < previous_end:
+                raise PatchError("Hunks overlap or are out of order")
+            updated += original[previous_end:position] + new_side
+            previous_end = position + len(old_side)
+        if cursor == first_hunk:
             raise PatchError("Expected a unified diff hunk")
-        while match := HUNK.fullmatch(line):
-            before = int(match[1]) if match[1] is not None else 1
-            after = int(match[2]) if match[2] is not None else 1
-            while before or after:
-                line = next(lines, "")
-                marker = line[:1]
-                if marker == "\\" and line == "\\ No newline at end of file":
-                    continue
-                if marker not in {" ", "-", "+"}:
-                    raise PatchError("Malformed diff hunk")
-                before -= marker != "+"
-                after -= marker != "-"
-                if before < 0 or after < 0:
-                    raise PatchError("Malformed diff hunk size")
-            line = next(lines, "")
-            if line == "\\ No newline at end of file":
-                line = next(lines, "")
-    if not targets or any(line for line in lines):
-        raise PatchError("Expected only test updates in a unified diff")
-    return targets
+        updated += original[previous_end:]
+        if any(not line.endswith("\n") for line in updated[:-1]):
+            raise PatchError("A no-newline marker can occur only at the end of a file")
+        edits[target] = original_text, "".join(updated)
+    return edits
+
+
+def _canonical_diff(edits: dict[str, tuple[str, str]]) -> str:
+    parts = []
+    for target, (old, new) in edits.items():
+        for line in unified_diff(StringIO(old).readlines(), StringIO(new).readlines(),
+                                 fromfile=f"a/{target}", tofile=f"b/{target}"):
+            parts.append(line if line.endswith("\n") else f"{line}\n{NO_NEWLINE}\n")
+    return "".join(parts)
 
 
 def _name(node: ast.AST) -> str:
@@ -86,9 +154,53 @@ def _checks(tree: ast.Module) -> Counter:
     )
 
 
+def _assertion_shape(value: ast.AST) -> tuple:
+    # Field access may move from an attribute to a named key. Keep the
+    # observed object, comparisons and boolean structure in either case.
+    if isinstance(value, ast.Attribute) or (
+        isinstance(value, ast.Subscript) and isinstance(value.slice, ast.Constant)
+        and isinstance(value.slice.value, str)
+    ):
+        return ("field", _assertion_shape(value.value))
+    if isinstance(value, ast.Constant):
+        return (ast.Constant, type(value.value))
+    fields = []
+    for _, item in ast.iter_fields(value):
+        if isinstance(item, ast.AST):
+            fields.append(_assertion_shape(item))
+        elif isinstance(item, list):
+            fields.append(tuple(_assertion_shape(part) if isinstance(part, ast.AST) else part for part in item))
+        else:
+            fields.append(item)
+    return type(value), tuple(fields)
+
+
 def _shape(node: ast.AST) -> tuple:
     """Preserve block structure, definitions, decorators and assignment targets."""
+    if isinstance(node, ast.Assert):
+        return ast.Assert, _assertion_shape(node.test)
     fixed = {"args", "decorator_list", "name", "target", "targets"}
+    if isinstance(node, (ast.If, ast.While, ast.For, ast.AsyncFor, ast.match_case)):
+        fixed.update({"test", "pattern", "guard"})
+    if isinstance(node, (ast.For, ast.AsyncFor)):
+        calls = _assertion_shape(node.iter)
+    elif isinstance(node, (ast.With, ast.AsyncWith)):
+        calls = tuple(
+            _assertion_shape(item.context_expr.func) if isinstance(item.context_expr, ast.Call)
+            else _assertion_shape(item.context_expr)
+            for item in node.items
+        )
+    elif isinstance(node, (ast.Assign, ast.AnnAssign, ast.Expr)):
+        value = node.value
+        if value is not None:
+            calls = tuple(
+                _assertion_shape(call.func) for call in ast.walk(value)
+                if isinstance(call, ast.Call)
+            )
+        else:
+            calls = ()
+    else:
+        calls = ()
     fields = []
     for field, value in ast.iter_fields(node):
         if field in fixed:
@@ -103,7 +215,7 @@ def _shape(node: ast.AST) -> tuple:
     kind = ast.Import if isinstance(node, ast.ImportFrom) else type(node)
     if kind is ast.Import:
         return (kind,)
-    return kind, tuple(fields)
+    return kind, calls, tuple(fields)
 
 
 def _obvious_tautology(node: ast.AST) -> bool:
@@ -184,22 +296,40 @@ def _check_edit(old: str, new: str, modules: set[str], symbols: set[str]) -> Non
                 raise PatchError("An assertion must check a result")
 
 
-def apply_test_patch(patch: str, workspace: Path, allowed: frozenset[str]) -> None:
+def apply_test_patch(patch: str, workspace: Path, allowed: frozenset[str]) -> str:
     patch = patch.replace("\r\n", "\n")
-    payload = patch.encode("utf-8")
-    if len(payload) > MAX_PATCH_BYTES or "\r" in patch or "\x00" in patch:
+    if len(patch.encode("utf-8")) > MAX_PATCH_BYTES or "\r" in patch or "\x00" in patch:
         raise PatchError("Invalid or oversized patch")
-    targets = _check_paths(patch, allowed)
-    originals = {path: (workspace / path).read_text(encoding="utf-8") for path in targets}
-    for args in (["--check"], []):
+    workspace = workspace.resolve()
+    edits = _read_edits(patch, workspace, allowed)
+    modules, symbols = _source_names(workspace)
+    for old, new in edits.values():
+        if old == new:
+            raise PatchError("A file must contain an actual change")
+        _check_edit(old, new, modules, symbols)
+    effective = _canonical_diff(edits)
+    payload = effective.encode("utf-8")
+    if len(payload) > MAX_PATCH_BYTES:
+        raise PatchError("Oversized canonical patch")
+    command = ["git", "apply", "--whitespace=nowarn"]
+    env = git_environment(workspace)
+
+    def git_apply(*args: str) -> None:
         result = subprocess.run(
-            ["git", "apply", "--whitespace=nowarn", *args, "-"],
-            cwd=workspace, input=payload, capture_output=True,
-            env=git_environment(), timeout=10,
+            [*command, *args, "-"], cwd=workspace, input=payload, capture_output=True,
+            env=env, timeout=10,
         )
         if result.returncode:
             raise PatchError(result.stderr.decode("utf-8", errors="replace").strip())
-    modules, symbols = _source_names(workspace)
-    for path, old in originals.items():
-        new = (workspace / path).read_text(encoding="utf-8")
-        _check_edit(old, new, modules, symbols)
+
+    git_apply("--check")
+    try:
+        git_apply()
+        for target, (_, new) in edits.items():
+            if (workspace / target).read_bytes() != new.encode("utf-8"):
+                raise PatchError("Git did not apply the exact validated changes")
+    except (PatchError, OSError, subprocess.SubprocessError):
+        for target, (old, _) in edits.items():
+            (workspace / target).write_bytes(old.encode("utf-8"))
+        raise
+    return effective

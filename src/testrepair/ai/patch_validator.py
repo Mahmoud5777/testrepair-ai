@@ -28,8 +28,9 @@ _SKIP_PATTERNS = (
 )
 _NEUTRAL_ASSERTIONS = (
     re.compile(r"^\s*assert\s+(True|1\s*==\s*1|False\s*==\s*False)\s*(?:#.*)?$"),
-    re.compile(r"^\s*assert\s+['\"]{0,1}.*['\"]{0,1}\s*==\s*['\"]{0,1}.*['\"]{0,1}\s*$"),
+    re.compile(r"^\s*assert\s+([A-Za-z_]\w*)\s*==\s*\1\s*(?:#.*)?$"),
 )
+_HUNK_HEADER = re.compile(r"@@ -[0-9]+(?:,[0-9]+)? \+[0-9]+(?:,[0-9]+)? @@.*")
 _ASSERTION_LINE = re.compile(
     r"^\s*(assert\b|self\.assert[A-Z]\w*\s*\(|pytest\.raises\s*\()"
 )
@@ -134,7 +135,7 @@ def validate_patch(
             i += 2
             continue
 
-        if line.startswith("@@ "):
+        if _HUNK_HEADER.fullmatch(line):
             if not file_pairs:
                 raise InvalidPatch("Hunk détecté avant les en-têtes de fichier.")
             current_hunk = True
@@ -164,7 +165,7 @@ def validate_patch(
     if not file_pairs:
         raise InvalidPatch("Aucun fichier modifié détecté dans le diff.")
 
-    if not any(line.startswith("@@ ") for line in lines):
+    if not any(_HUNK_HEADER.fullmatch(line) for line in lines):
         raise InvalidPatch("Le patch ne contient aucun bloc de modification (@@).")
 
     for line in added_lines:
