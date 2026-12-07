@@ -17,6 +17,7 @@ from contracts.models import (
     SCHEMA_VERSION, AnalysisRecord, Analyzer, ModelSettings, RepairContext,
     RepairProposal, RunResult, TechnicalStatus,
 )
+from testrepair.ai.response_parser import validate_proposal
 
 from .git_diff import source_diff
 from .patch_guard import PatchError, apply_test_patch
@@ -26,9 +27,12 @@ from .scenarios import SCENARIO_ID, Scenario, load_scenario
 from .workspace import write_files
 
 RETRYABLE = {
-    "invalid_response", "provider_error", "patch_rejected", "tests_failed", "timeout",
+    "invalid_response",
+    "provider_error",
+    "patch_rejected",
+    "tests_failed",
+    "timeout",
 }
-
 
 def _ai_backend(context: RepairContext, settings: ModelSettings) -> AnalysisRecord:
     try:
@@ -37,7 +41,7 @@ def _ai_backend(context: RepairContext, settings: ModelSettings) -> AnalysisReco
     except (ImportError, AttributeError):
         return AnalysisRecord(
             error="AI backend unavailable. Integrate testrepair.ai.service.analyze or use simulated mode.",
-            error_kind="provider_error",
+            error_kind="provider_error", retryable=False,
         )
     return analyze(context, settings)
 
@@ -45,22 +49,10 @@ def _ai_backend(context: RepairContext, settings: ModelSettings) -> AnalysisReco
 def _validate_proposal(proposal: RepairProposal, scenario_id: str) -> None:
     if not isinstance(proposal, RepairProposal):
         raise ValueError("Expected RepairProposal from the AI adapter")
-    if proposal.schema_version != SCHEMA_VERSION or proposal.scenario_id != scenario_id:
-        raise ValueError("Proposal schema version or scenario does not match this run")
-    if proposal.diagnosis not in {"test_obsolete", "bug_probable", "incertain"}:
-        raise ValueError("Unknown proposal diagnosis")
-    if not isinstance(proposal.justification, str) or not proposal.justification.strip():
-        raise ValueError("Proposal justification is required")
-    if not isinstance(proposal.missing_information, (list, tuple)) or any(
-        not isinstance(item, str) for item in proposal.missing_information
-    ):
-        raise ValueError("missing_information must contain strings")
-    if proposal.patch is not None and (
-        proposal.diagnosis != "test_obsolete"
-        or not isinstance(proposal.patch, str)
-        or not proposal.patch.strip()
-    ):
-        raise ValueError("A patch must be nonempty text with diagnosis test_obsolete")
+    data = asdict(proposal)
+    if isinstance(data["missing_information"], tuple):
+        data["missing_information"] = list(data["missing_information"])
+    validate_proposal(data, scenario_id)
 
 
 def _analyze(
@@ -96,17 +88,17 @@ def _pytest_status(report: PytestRun) -> TechnicalStatus | None:
 def _attempt(
     scenario: Scenario, diff: str, run_directory: Path, attempt: int,
     settings: ModelSettings, analyze: Analyzer, pytest_timeout: float,
-) -> RunResult:
+) -> tuple[RunResult, bool]:
     started = perf_counter()
     evidence = run_directory / f"attempt-{attempt}"
     evidence.mkdir()
     stage = "pytest_before"
     before = after = None
-    diagnosis = patch_path = None
+    diagnosis = patch_path = applied_patch_path = None
     analysis = None
 
-    def finish(status: TechnicalStatus, error: str | None = None) -> RunResult:
-        return RunResult(
+    def finish(status: TechnicalStatus, error: str | None = None) -> tuple[RunResult, bool]:
+        result = RunResult(
             schema_version=SCHEMA_VERSION, run_id=run_directory.name,
             scenario_id=scenario.scenario_id, prompt_variant=settings.prompt_variant,
             model_id=settings.model_id, attempt=attempt, diagnosis=diagnosis,
@@ -117,7 +109,10 @@ def _attempt(
             duration_seconds=round(perf_counter() - started, 6),
             token_usage=analysis.token_usage if analysis else None,
             cost=analysis.cost if analysis else None, error=error,
+            applied_patch_path=applied_patch_path,
         )
+        retry = status in RETRYABLE and (analysis is None or analysis.retryable is not False)
+        return result, retry and (status != "timeout" or stage == "analysis")
 
     files = scenario.after_files + scenario.test_files
     try:
@@ -152,15 +147,20 @@ def _attempt(
             workspace = Path(temp)
             write_files(workspace, files)
             try:
-                apply_test_patch(proposal.patch, workspace, scenario.allowed_test_files)
+                applied = apply_test_patch(proposal.patch, workspace, scenario.allowed_test_files)
             except PatchError as exc:
                 return finish("patch_rejected", str(exc))
+            (evidence / "applied.diff").write_text(applied, encoding="utf-8", newline="\n")
+            applied_patch_path = f"attempt-{attempt}/applied.diff"
             stage = "pytest_after"
             after = run_pytest(workspace, evidence / "after", pytest_timeout)
         if status := _pytest_status(after):
             return finish(status, after.error)
-        if after.summary.skipped > before.summary.skipped:
-            return finish("patch_rejected", "The patched suite skipped additional tests")
+        if after.summary.skipped > before.summary.skipped or (
+            before.collected and set(after.collected) != set(before.collected)
+            and before.summary.exit_code == 1
+        ):
+            return finish("patch_rejected", "The patched suite skipped tests or changed collection")
         return finish("tests_passed" if after.passed else "tests_failed")
     except (OSError, RuntimeError, ValueError, SubprocessError) as exc:
         return finish("technical_error", str(exc))
@@ -213,18 +213,17 @@ def run_scenario(
 
     analyzer = analyze if analyze is not None else _ai_backend
     for attempt in range(1, max_attempts + 1):
-        result = _attempt(scenario, diff, run_directory, attempt, settings, analyzer, pytest_timeout)
+        result, retry = _attempt(scenario, diff, run_directory, attempt, settings, analyzer, pytest_timeout)
         attempt_directory = run_directory / f"attempt-{attempt}"
         write_json(attempt_directory / "attempt.json", {
             "stage": result.stage, "status": result.technical_status, "error": result.error,
             "analysis": "analysis.json" if (attempt_directory / "analysis.json").is_file() else None,
             "pytest_before": "before/" if (attempt_directory / "before").is_dir() else None,
             "pytest_after": "after/" if (attempt_directory / "after").is_dir() else None,
+            "applied_patch": "applied.diff" if result.applied_patch_path else None,
         })
         save_result(run_directory, attempt_directory, result)
-        if result.technical_status not in RETRYABLE or (
-            result.technical_status == "timeout" and result.stage == "pytest_before"
-        ):
+        if not retry:
             break
     return result
 

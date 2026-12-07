@@ -11,6 +11,10 @@ class Recorder:
     def __init__(self) -> None:
         self.counts = dict(passed=0, failed=0, errors=0, skipped=0)
         self.failures = []
+        self.collected = []
+
+    def pytest_collection_finish(self, session) -> None:
+        self.collected = [item.nodeid for item in session.items]
 
     def _record_failure(self, report, phase: str) -> None:
         crash = getattr(report.longrepr, "reprcrash", None)
@@ -56,7 +60,7 @@ def main() -> int:
     ))
     report_path.write_text(
         json.dumps(dict(summary=dict(exit_code=exit_code, **recorder.counts),
-                        failures=recorder.failures), ensure_ascii=False),
+                        failures=recorder.failures, collected=recorder.collected), ensure_ascii=False),
         encoding="utf-8",
     )
     return exit_code

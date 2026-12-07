@@ -16,10 +16,11 @@ class PytestRun:
     failures: tuple[TestFailure, ...]
     error: str | None = None
     timed_out: bool = False
+    collected: tuple[str, ...] = ()
 
     @property
     def passed(self) -> bool:
-        return self.summary.exit_code == 0
+        return self.error is None and self.summary.exit_code == 0 and self.summary.passed > 0
 
 
 def _worker_environment() -> dict[str, str]:
@@ -29,13 +30,15 @@ def _worker_environment() -> dict[str, str]:
         "TMPDIR", "LANG", "LC_ALL",
     }
     env = {key: value for key, value in os.environ.items() if key.upper() in names}
-    env.update(PYTEST_DISABLE_PLUGIN_AUTOLOAD="1", PYTHONIOENCODING="utf-8")
+    env.update(PYTEST_DISABLE_PLUGIN_AUTOLOAD="1", PYTHONIOENCODING="utf-8",
+               PYTHONDONTWRITEBYTECODE="1")
     return env
 
 
 def run_pytest(workspace: Path, evidence: Path, timeout: float) -> PytestRun:
     evidence.mkdir(parents=True, exist_ok=True)
     report = evidence.resolve() / "pytest.json"
+    report.unlink(missing_ok=True)
     worker = Path(__file__).with_name("pytest_worker.py").resolve()
     try:
         completed = subprocess.run(
@@ -54,12 +57,19 @@ def run_pytest(workspace: Path, evidence: Path, timeout: float) -> PytestRun:
     if not report.is_file():
         return PytestRun(PytestSummary(completed.returncode, 0, 0, 0, 0), (),
                          "pytest exited without a structured report")
-    payload = json.loads(report.read_text(encoding="utf-8"))
-    summary = PytestSummary(**payload["summary"])
-    failures = tuple(TestFailure(**failure) for failure in payload["failures"])
+    try:
+        payload = json.loads(report.read_text(encoding="utf-8"))
+        summary = PytestSummary(**payload["summary"])
+        failures = tuple(TestFailure(**failure) for failure in payload["failures"])
+        collected = tuple(payload["collected"])
+        if any(not isinstance(node, str) for node in collected):
+            raise ValueError
+    except (KeyError, TypeError, ValueError):
+        return PytestRun(PytestSummary(completed.returncode, 0, 0, 0, 0), (),
+                         "pytest produced an invalid structured report")
     is_test_failure = summary.exit_code in (1, 2) and bool(failures)
     error = None
-    if not (summary.exit_code == completed.returncode == 0 or
+    if not (summary.exit_code == completed.returncode == 0 and summary.passed > 0 or
             summary.exit_code == completed.returncode and is_test_failure):
         error = f"pytest stopped with exit code {completed.returncode}"
-    return PytestRun(summary, failures, error)
+    return PytestRun(summary, failures, error, collected=collected)

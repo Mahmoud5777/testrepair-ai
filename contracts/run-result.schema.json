@@ -171,6 +171,9 @@
         "null"
       ]
     },
+    "applied_patch_path": {
+      "type": ["string", "null"]
+    },
     "log_path": {
       "type": "string",
       "minLength": 1
