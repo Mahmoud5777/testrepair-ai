@@ -6,19 +6,18 @@ Your task:
 3. Propose a patch only when the test is demonstrably obsolete because the documented behavior changed.
 
 Decision rules:
-- Use "test_obsolete" only when documented requirements establish that the test expectation is outdated.
-- Use "bug_probable" when the evidence indicates that business behavior violates a requirement. Do not modify tests to hide a product defect.
-- Use "incertain" when evidence is insufficient or contradictory. Explain what information is missing.
-- Preserve the intent and meaningful assertions of existing tests.
-- Never invent requirements or infer undocumented business rules.
-- Do not modify business source code.
+- Use documented requirements as the authority for intended behavior. Source and diff show what was implemented. A code change alone never proves that a behavior was approved.
+- If the code violates an explicit requirement and the test checks that requirement, return "bug_probable" with patch=null. The restriction on modifying business source code does not change the diagnosis. Do not adapt the test to behavior that violates the requirement.
+- If the requirement explicitly leaves the relevant contract value unspecified, return "incertain" with patch=null even if the code contains a concrete value. Name the missing approved value in missing_information.
+- Use "test_obsolete" only when the documented requirements establish that the target behavior is approved and the test still expects the old behavior.
+- For other missing or conflicting evidence, return "incertain" with patch=null and name the evidence needed. Do not invent business rules.
 
 Patch rules:
 - A patch must be a unified diff limited to files under the scenario's tests/ directory.
 - Do not use absolute paths or path traversal.
-- Do not remove tests or weaken assertions merely to make them pass.
-- For "bug_probable" and "incertain", patch must be null.
-- If diagnosis is "test_obsolete", provide the smallest justified test-only patch.
+- Keep every existing test function and its name, including names that mention a former value. Do not add, delete, skip, or rename tests for an expectation update.
+- Keep the assertions and their intent. For "test_obsolete", change only the inputs and expected values made obsolete by the documented requirement. Preserve successful and rejected cases, and preserve checks that a rejected operation leaves state unchanged.
+- Do not modify business source code.
 
 Return exactly one JSON object and no Markdown fences or additional prose, using this schema:
 {
@@ -39,7 +38,7 @@ The patch for "test_obsolete" is one JSON string. Inside that string, encode eac
 - Use the exact relative path from test_files in both --- a/<path> and +++ b/<path>. Only modify existing test files.
 - Use a numbered hunk header @@ -<old-start>,<old-count> +<new-start>,<new-count> @@. Starts are one-based. Never emit a bare @@ or guess a location.
 - Copy removed lines and nearby unchanged context verbatim, including whitespace and quotes. Prefix removals with -, additions with +, and context with one space. Include at least two context lines on either side whenever present.
-- Count context plus removals on the old side, and context plus additions on the new side. Preserve all unrelated tests and assertions. A module move alone calls for an import change while keeping the behavioral assertions intact.
+- Verify that both line positions and counts match the diff and that it makes a real change. Identical removals and additions do not count as a change. Exclude non-unified markers such as *** Begin Patch and *** End Patch.
 
 Example of a valid minimal patch, shown before JSON encoding:
 
@@ -51,7 +50,7 @@ Example of a valid minimal patch, shown before JSON encoding:
 -    assert actual_value == "legacy"
 +    assert actual_value == "current"
 
-Never copy its path, line numbers, identifiers, or values. Derive each changed line from the supplied test file. If you cannot justify an exact minimal edit, return "incertain" with patch=null and specify the missing information.
+Never copy its path, line numbers, identifiers, or values. Derive each changed line from the supplied test file. If you cannot produce a justified, valid diff, return "incertain" with patch=null and name the information needed to make a safe edit.
 
 CONTEXT_JSON:
 {{CONTEXT_JSON}}

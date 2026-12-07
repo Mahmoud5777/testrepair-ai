@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import re
 import time
+from collections.abc import Callable
 from dataclasses import asdict
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +16,7 @@ from contracts.models import RepairContext as PipelineContext
 from contracts.models import RepairProposal as PipelineProposal
 
 from testrepair.ai.prompt_builder import build_prompt
-from testrepair.ai.provider import AIProvider, ProviderError, redact_secrets
+from testrepair.ai.provider import AIProvider, ProviderError, ProviderResponse, redact_secrets
 from testrepair.ai.real_provider import OpenAICompatibleProvider
 from testrepair.ai.response_parser import InvalidResponse, parse_proposal
 from testrepair.pipeline.result_writer import write_json
@@ -137,6 +139,8 @@ class AIService:
         prompt_variant: str,
         timeout: float,
         log_dir: Path | None,
+        prompt_override: str | None = None,
+        generate: Callable[..., ProviderResponse] | None = None,
     ) -> dict[str, Any]:
 
         started = time.perf_counter()
@@ -152,9 +156,12 @@ class AIService:
         api_key = getattr(self.provider, "api_key", None)
 
         try:
-            prompt = redact_secrets(build_prompt(context, variant=prompt_variant), api_key)
+            prompt_text = (
+                build_prompt(context, variant=prompt_variant) if prompt_override is None else prompt_override
+            )
+            prompt = redact_secrets(prompt_text, api_key)
 
-            response = self.provider.generate(
+            response = (generate or self.provider.generate)(
                 prompt,
                 timeout=timeout,
             )
@@ -258,10 +265,14 @@ class AIService:
 
 def analyze_with_provider(
     context: PipelineContext, settings: PipelineSettings, provider: AIProvider,
+    *, prompt_override: str | None = None, generate: Callable[..., ProviderResponse] | None = None,
 ) -> PipelineRecord:
     # The pipeline stores this trace with its own attempt and result files.
     service = AIService(provider, log_dir=None, timeout=settings.timeout_seconds)
-    data = service.analyze(asdict(context), prompt_variant=settings.prompt_variant)
+    data = service._analyze_dict(
+        asdict(context), prompt_variant=settings.prompt_variant,
+        timeout=settings.timeout_seconds, log_dir=None, prompt_override=prompt_override, generate=generate,
+    )
     proposal = data["proposal"]
     if proposal is not None:
         proposal = PipelineProposal(
@@ -277,13 +288,18 @@ def analyze_with_provider(
     )
 
 
-def analyze(context: PipelineContext, settings: PipelineSettings) -> PipelineRecord:
+def analyze(
+    context: PipelineContext, settings: PipelineSettings, *,
+    format_prompt: str | None = None,
+) -> PipelineRecord:
     """Run Part B's real provider through Part A's public contract."""
     try:
         provider = OpenAICompatibleProvider(
             model=None if settings.model_id == "configured-provider" else settings.model_id,
             temperature=settings.temperature,
+            response_format="json_schema" if format_prompt is not None else None,
         )
     except ProviderError as exc:
         return PipelineRecord(error=str(exc), error_kind=exc.kind, retryable=False)
-    return analyze_with_provider(context, settings, provider)
+    generate = partial(provider.generate, allow_retries=False) if format_prompt is not None else None
+    return analyze_with_provider(context, settings, provider, prompt_override=format_prompt, generate=generate)

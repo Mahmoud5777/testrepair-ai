@@ -11,11 +11,20 @@ from testrepair.evaluation.evaluate import evaluate_record
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_pipeline_sends_p2_to_http_provider_and_can_apply_the_response(monkeypatch, tmp_path):
+@pytest.mark.parametrize(("header", "context", "expected_status"), [
+    ("@@ -1,4 +1,4 @@", " \n \n def test_find_existing_book():\n", "tests_passed"),
+    ("@@ -1,2 +1,2 @@", "", "patch_rejected"),
+])
+def test_pipeline_checks_p2_diff_from_http_provider(header, context, expected_status, monkeypatch, tmp_path):
     monkeypatch.setenv("TESTREPAIR_API_KEY", "mock-api-key")
     monkeypatch.setenv("TESTREPAIR_BASE_URL", "https://provider.invalid/v1")
     monkeypatch.setenv("TESTREPAIR_MODEL", "integration-model")
     calls = []
+    proposed_patch = (
+        f"--- a/tests/case_library.py\n+++ b/tests/case_library.py\n{header}\n"
+        "-from library import Library\n+from catalog.library import Library\n"
+        f"{context}"
+    )
 
     class Reply:
         def __enter__(self):
@@ -29,9 +38,7 @@ def test_pipeline_sends_p2_to_http_provider_and_can_apply_the_response(monkeypat
                 "schema_version": "1.0", "scenario_id": "S04",
                 "diagnosis": "test_obsolete", "justification": "Module moved",
                 "missing_information": [],
-                "patch": "--- a/tests/case_library.py\n+++ b/tests/case_library.py\n"
-                         "@@ -1,4 +1,4 @@\n-from library import Library\n"
-                         "+from catalog.library import Library\n \n \n def test_find_existing_book():\n",
+                "patch": proposed_patch,
             }
             return json.dumps({
                 "choices": [{"message": {"content": json.dumps(proposal)}}],
@@ -45,8 +52,10 @@ def test_pipeline_sends_p2_to_http_provider_and_can_apply_the_response(monkeypat
         return Reply()
 
     monkeypatch.setattr(real_provider.request, "urlopen", urlopen)
-    assert main(["run", "S04", "--scenarios", str(ROOT / "scenarios"), "--backend", "ai",
-                 "--variant", "P2", "--provider-timeout", "15", "--results", str(tmp_path)]) == 0
+    code = main(["run", "S04", "--scenarios", str(ROOT / "scenarios"), "--backend", "ai",
+                 "--variant", "P2", "--provider-timeout", "15", "--max-attempts", "1",
+                 "--results", str(tmp_path)])
+    assert code == (0 if expected_status == "tests_passed" else 1)
 
     (payload, timeout), = calls
     assert payload["model"] == "integration-model"
@@ -57,10 +66,24 @@ def test_pipeline_sends_p2_to_http_provider_and_can_apply_the_response(monkeypat
     assert "reference_equivalent" not in prompt
 
     row, = load_results(tmp_path)
-    assert row["technical_status"] == "tests_passed"
+    assert row["technical_status"] == expected_status
+    assert row["diagnosis"] == "test_obsolete"
     assert row["model_id"] == "integration-model"
-    assert row["patch"]
-    assert (tmp_path / row["run_id"] / row["applied_patch_path"]).is_file()
+    run = tmp_path / row["run_id"]
+    assert row["patch"] == proposed_patch
+    assert (run / row["patch_path"]).read_bytes() == proposed_patch.encode("utf-8")
+    if expected_status == "patch_rejected":
+        assert row["error"] == "Malformed diff hunk size"
+        assert row["applied_patch_path"] is None
+        assert row["after_summary"] is None
+        return
+
+    assert row["after_summary"] == {"exit_code": 0, "passed": 2, "failed": 0, "errors": 0, "skipped": 0}
+    assert (run / row["applied_patch_path"]).read_text("utf-8") == (
+        "--- a/tests/case_library.py\n+++ b/tests/case_library.py\n@@ -1,4 +1,4 @@\n"
+        "-from library import Library\n+from catalog.library import Library\n"
+        " \n \n def test_find_existing_book():\n"
+    )
     labels = load_labels([ROOT / "evaluation/labels.json"])
     report = build_report([row], labels)
     assert report["campaign"]["evaluation_verdicts"] == {"pending_review": 1}

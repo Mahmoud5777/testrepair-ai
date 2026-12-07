@@ -9,7 +9,7 @@ from testrepair.ai.patch_validator import (
 def valid_diff():
     return """--- a/scenarios/S04/tests/test_import.py
 +++ b/scenarios/S04/tests/test_import.py
-@@ -1,2 +1,2 @@
+@@ -1,3 +1,3 @@
 -from old_module import Library
 +from new_module import Library
  def test_import():
@@ -21,6 +21,23 @@ def test_accepts_patch_inside_current_scenario_tests():
     result = validate_patch(valid_diff(), scenario_id="S04")
     assert result.valid is True
     assert result.files == ("scenarios/S04/tests/test_import.py",)
+
+
+@pytest.mark.parametrize("counts", ["@@ -1,4 +1,4 @@", "@@ -1,4 +1,3 @@"])
+def test_rejects_overcount_when_no_workspace_is_available(counts):
+    patch = valid_diff().replace("@@ -1,3 +1,3 @@", counts)
+    with pytest.raises(InvalidPatch, match="Compteurs"):
+        validate_patch(patch, scenario_id="S04")
+
+
+def test_accepts_single_line_replacement_with_implicit_counts():
+    patch = """--- a/tests/test_import.py
++++ b/tests/test_import.py
+@@ -1 +1 @@
+-from old_module import Library
++from new_module import Library
+"""
+    assert validate_patch(patch).files == ("tests/test_import.py",)
 
 
 @pytest.mark.parametrize(

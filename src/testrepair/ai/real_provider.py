@@ -11,13 +11,12 @@ from email.utils import parsedate_to_datetime
 from http.client import HTTPException
 from urllib import error, parse, request
 
-from contracts.models import SCHEMA_VERSION
-
 from .provider import AIProvider, ProviderError, ProviderResponse, redact_secrets
-from .response_parser import DIAGNOSES
+from .response_parser import proposal_json_schema
 
 _FORMATS = ("json_schema", "json_object", "none")
-_GROQ_STRICT_MODELS = {"openai/gpt-oss-20b", "openai/gpt-oss-120b"}
+_GROQ_GPT_OSS_20B = "openai/gpt-oss-20b"
+_GROQ_STRICT_MODELS = {_GROQ_GPT_OSS_20B, "openai/gpt-oss-120b"}
 _TRANSIENT_HTTP = {429, 500, 502, 503, 504}
 _QUOTA_CODES = {"insufficient_quota", "billing_hard_limit_reached"}
 _FORMAT_CODES = {"json_validate_failed", "json_generation_failed"}
@@ -34,30 +33,41 @@ _GROQ_RETRY_IN = re.compile(r"try again in ((?:\d+(?:\.\d+)?\s*(?:ms|s|m|h)\s*)+
 _UNITS = {"ms": 0.001, "s": 1, "m": 60, "h": 3600}
 
 
+def _groq_generation_options(model: str) -> dict[str, int | str]:
+    configured_limit = os.getenv("TESTREPAIR_MAX_COMPLETION_TOKENS", "4096")
+    try:
+        limit = int(configured_limit) if configured_limit.isascii() and configured_limit.isdecimal() else 0
+    except ValueError:
+        limit = 0
+    if limit <= 0:
+        raise ProviderError(
+            "TESTREPAIR_MAX_COMPLETION_TOKENS doit être un entier strictement positif.",
+            retryable=False,
+        )
+
+    options: dict[str, int | str] = {"max_completion_tokens": limit}
+    if model == _GROQ_GPT_OSS_20B:
+        effort = os.getenv("TESTREPAIR_REASONING_EFFORT", "low")
+        if effort not in {"low", "medium", "high"}:
+            raise ProviderError(
+                "TESTREPAIR_REASONING_EFFORT doit valoir low, medium ou high pour GPT-OSS 20B sur Groq.",
+                retryable=False,
+            )
+        options["reasoning_effort"] = effort
+    return options
+
+
 def _response_format(mode: str) -> dict | None:
     if mode == "none":
         return None
     if mode == "json_object":
         return {"type": "json_object"}
-    properties = {
-        "schema_version": {"type": "string", "enum": [SCHEMA_VERSION]},
-        "scenario_id": {"type": "string"},
-        "diagnosis": {"type": "string", "enum": sorted(DIAGNOSES)},
-        "justification": {"type": "string"},
-        "missing_information": {"type": "array", "items": {"type": "string"}},
-        "patch": {"type": ["string", "null"]},
-    }
     return {
         "type": "json_schema",
         "json_schema": {
             "name": "testrepair_result",
             "strict": True,
-            "schema": {
-                "type": "object",
-                "properties": properties,
-                "required": list(properties),
-                "additionalProperties": False,
-            },
+            "schema": proposal_json_schema(),
         },
     }
 
@@ -136,6 +146,7 @@ class OpenAICompatibleProvider(AIProvider):
         if mode == "auto":
             mode = "json_schema" if self._groq and self._model in _GROQ_STRICT_MODELS else "json_object"
         self._formats = _FORMATS[_FORMATS.index(mode):]
+        self._generation_options = _groq_generation_options(self._model) if self._groq else {}
         self.temperature = temperature
 
     @property
@@ -150,6 +161,7 @@ class OpenAICompatibleProvider(AIProvider):
                 {"role": "system", "content": "Réponds uniquement avec l’objet JSON demandé."},
                 {"role": "user", "content": prompt},
             ],
+            **self._generation_options,
         }
         if mode != "none":
             payload["response_format"] = _response_format(mode)
@@ -249,7 +261,9 @@ class OpenAICompatibleProvider(AIProvider):
             tokens or None, cost, metadata, invalid,
         )
 
-    def generate(self, prompt: str, *, timeout: float = 60) -> ProviderResponse:
+    def generate(
+        self, prompt: str, *, timeout: float = 60, allow_retries: bool = True,
+    ) -> ProviderResponse:
         if not math.isfinite(timeout) or timeout <= 0:
             raise ProviderError("Délai fournisseur invalide.", retryable=False)
         started = time.perf_counter()
@@ -269,13 +283,16 @@ class OpenAICompatibleProvider(AIProvider):
             except error.HTTPError as exc:
                 details = self._http_details(exc)
                 attempts.append({"format": mode, **details})
-                if exc.code == 400 and mode_index + 1 < len(self._formats) and _format_failure(details):
+                if (
+                    allow_retries and exc.code == 400
+                    and mode_index + 1 < len(self._formats) and _format_failure(details)
+                ):
                     mode_index += 1
                     continue
                 delay = details.get("retry_after_seconds", 1.0)
                 remaining = timeout - (time.perf_counter() - started)
                 if (
-                    not retried and exc.code in _TRANSIENT_HTTP
+                    allow_retries and not retried and exc.code in _TRANSIENT_HTTP
                     and details.get("provider_code") not in _QUOTA_CODES
                     and delay <= _MAX_RETRY_WAIT and delay < remaining
                 ):

@@ -30,7 +30,9 @@ _NEUTRAL_ASSERTIONS = (
     re.compile(r"^\s*assert\s+(True|1\s*==\s*1|False\s*==\s*False)\s*(?:#.*)?$"),
     re.compile(r"^\s*assert\s+([A-Za-z_]\w*)\s*==\s*\1\s*(?:#.*)?$"),
 )
-_HUNK_HEADER = re.compile(r"@@ -[0-9]+(?:,[0-9]+)? \+[0-9]+(?:,[0-9]+)? @@.*")
+_HUNK_HEADER = re.compile(r"@@ -[0-9]{1,9}(?:,([0-9]{1,9}))? \+[0-9]{1,9}(?:,([0-9]{1,9}))? @@.*")
+_INDEX_HEADER = re.compile(r"index [0-9a-f]+\.\.[0-9a-f]+(?: 100(?:644|755))?")
+_NO_NEWLINE = "\\ No newline at end of file"
 _ASSERTION_LINE = re.compile(
     r"^\s*(assert\b|self\.assert[A-Z]\w*\s*\(|pytest\.raises\s*\()"
 )
@@ -94,8 +96,8 @@ def validate_patch(
 ) -> PatchValidation:
     """Validate unified diff paths and reject obvious test-neutralization.
 
+    Without a workspace this validates the declared counts literally.
     Returns a PatchValidation on success; raises InvalidPatch on rejection.
-    This function intentionally does not apply patches to the filesystem.
     """
     if not isinstance(patch, str) or not patch.strip():
         raise InvalidPatch("Le patch doit être une chaîne non vide.")
@@ -103,23 +105,55 @@ def validate_patch(
     if "\x00" in patch:
         raise InvalidPatch("Le patch contient un caractère NUL.")
 
-    lines = patch.splitlines()
+    normalized = patch.replace("\r\n", "\n")
+    if "\r" in normalized:
+        raise InvalidPatch("Fin de ligne invalide dans le diff.")
+    lines = normalized.rstrip("\n").split("\n")
     file_pairs: list[tuple[str, str]] = []
     added_lines: list[str] = []
     removed_lines: list[str] = []
-    current_hunk = False
+    file_has_hunk = False
+    old_remaining = new_remaining = 0
+    previous_body_line = False
 
     i = 0
     while i < len(lines):
         line = lines[i]
 
-        if line.startswith("diff --git "):
-            # Git metadata is tolerated, but paths are checked again in
-            # the ---/+++ headers, which are mandatory.
+        if line == _NO_NEWLINE:
+            if not previous_body_line:
+                raise InvalidPatch("Indication de fin de fichier mal placée.")
+            previous_body_line = False
+            i += 1
+            continue
+        previous_body_line = False
+        if old_remaining or new_remaining:
+            marker = line[:1]
+            if marker not in {" ", "-", "+"}:
+                raise InvalidPatch("Compteurs du hunk incohérents.")
+            old_remaining -= marker != "+"
+            new_remaining -= marker != "-"
+            if old_remaining < 0 or new_remaining < 0:
+                raise InvalidPatch("Compteurs du hunk incohérents.")
+            if marker == "+":
+                added_lines.append(line[1:])
+            elif marker == "-":
+                removed_lines.append(line[1:])
+            previous_body_line = True
             i += 1
             continue
 
+        if line.startswith("diff --git "):
+            i += 1
+            if i < len(lines) and _INDEX_HEADER.fullmatch(lines[i]):
+                i += 1
+            if i >= len(lines) or not lines[i].startswith("--- "):
+                raise InvalidPatch("En-tête Git sans diff de fichier.")
+            continue
+
         if line.startswith("--- "):
+            if file_pairs and not file_has_hunk:
+                raise InvalidPatch("Chaque fichier doit contenir une modification.")
             if i + 1 >= len(lines) or not lines[i + 1].startswith("+++ "):
                 raise InvalidPatch("Chaque fichier doit avoir les en-têtes --- et +++.")
             old_path = _clean_diff_path(line, "--- ")
@@ -131,41 +165,30 @@ def validate_patch(
                     f"Modification hors du dossier tests autorisé : {old_path}"
                 )
             file_pairs.append((old_path, new_path))
-            current_hunk = False
+            file_has_hunk = False
             i += 2
             continue
 
-        if _HUNK_HEADER.fullmatch(line):
+        if header := _HUNK_HEADER.fullmatch(line):
             if not file_pairs:
                 raise InvalidPatch("Hunk détecté avant les en-têtes de fichier.")
-            current_hunk = True
+            old_remaining, new_remaining = int(header[1] or "1"), int(header[2] or "1")
+            if not (old_remaining or new_remaining):
+                raise InvalidPatch("Hunk vide.")
+            file_has_hunk = True
             i += 1
             continue
 
-        if line.startswith("+++ ") or line.startswith("--- "):
-            raise InvalidPatch("En-tête de fichier mal placé.")
-
-        if line.startswith("+") and not line.startswith("+++"):
-            added_lines.append(line[1:])
-        elif line.startswith("-") and not line.startswith("---"):
-            removed_lines.append(line[1:])
-        elif line.startswith(" ") or line == "\\":
-            pass
-        elif line.startswith("index ") or line.startswith("new file mode ") or line.startswith("deleted file mode "):
-            if line.startswith(("new file mode ", "deleted file mode ")):
-                raise InvalidPatch("La création ou suppression de fichiers est interdite.")
-        elif line.strip() and not line.startswith(("diff --git ", "similarity index ")):
-            # A unified diff must not contain arbitrary prose or malformed
-            # content outside recognized headers/hunks.
-            if not current_hunk:
-                raise InvalidPatch(f"Format diff invalide : {line[:80]}")
-
+        if line:
+            raise InvalidPatch("Contenu inattendu en dehors d'un hunk.")
         i += 1
 
+    if old_remaining or new_remaining:
+        raise InvalidPatch("Compteurs du hunk incohérents.")
     if not file_pairs:
         raise InvalidPatch("Aucun fichier modifié détecté dans le diff.")
 
-    if not any(_HUNK_HEADER.fullmatch(line) for line in lines):
+    if not file_has_hunk:
         raise InvalidPatch("Le patch ne contient aucun bloc de modification (@@).")
 
     for line in added_lines:

@@ -8,6 +8,10 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
+from contracts.models import FileContent, RepairProposal
+
+from .response_parser import PROPOSAL_FIELDS
+
 ALLOWED_FIELDS = (
     "schema_version",
     "run_id",
@@ -92,5 +96,41 @@ def build_prompt(context: dict, variant: str = "P1") -> str:
         template.rstrip()
         + "\n\nCONTEXT_JSON:\n"
         + context_json
+        + "\n"
+    )
+
+
+def build_format_correction_prompt(
+    proposal: RepairProposal, test_files: tuple[FileContent, ...],
+) -> str:
+    numbered_files = [
+        {
+            "path": file.path,
+            "numbered_lines": list(enumerate(file.content.removesuffix("\n").split("\n"), start=1)),
+            "ends_with_newline": file.content.endswith("\n"),
+        }
+        for file in test_files
+    ]
+    fields = ", ".join(f'"{field}"' for field in PROPOSAL_FIELDS)
+    return (
+        "Correct only the unnumbered unified diff hunk headers in the original proposal.\n"
+        f"Return exactly one flat JSON object. Its six root properties must be {fields}.\n"
+        'Do not wrap the response in "original_proposal" or include any additional property, '
+        "Markdown or prose. The object in ORIGINAL_PROPOSAL_JSON is the response template.\n"
+        "Copy the values of schema_version, scenario_id, diagnosis, justification and "
+        "missing_information exactly from that object, including the order of array items. "
+        "Change only patch by replacing each bare @@ "
+        "line with @@ -start,count +start,count @@, including both counts even for a single line.\n"
+        "Use the original numbered test lines to locate the old side, counting blank lines. "
+        "The new start must account for line-count changes in preceding hunks in the same file. "
+        "The old count is context plus removed lines. The new count is context plus added lines.\n"
+        "Preserve file headers, existing numbered hunks and every patch body line verbatim. "
+        "Keep behavior, test names, assertions and negative cases exactly as in the proposal. "
+        "Use standard unified diff prefixes and keep whitespace. Do not add Markdown or other markers.\n"
+        "If exact numbering is not possible, return the flat original proposal unchanged.\n\n"
+        "ORIGINAL_TEST_FILES_JSON:\n"
+        + json.dumps(numbered_files, ensure_ascii=False, indent=2)
+        + "\n\nORIGINAL_PROPOSAL_JSON:\n"
+        + json.dumps(asdict(proposal), ensure_ascii=False, indent=2)
         + "\n"
     )

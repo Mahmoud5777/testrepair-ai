@@ -8,6 +8,24 @@ import pytest
 
 from testrepair.ai import real_provider
 from testrepair.ai.provider import ProviderError
+from testrepair.ai.response_parser import parse_proposal
+
+
+VALID_PROPOSAL = {
+    "schema_version": "1.0",
+    "scenario_id": "S01",
+    "diagnosis": "bug_probable",
+    "justification": "Le stock observé diffère de l'exigence.",
+    "missing_information": [],
+    "patch": None,
+}
+
+
+@pytest.fixture(autouse=True)
+def clean_generation_environment(monkeypatch):
+    monkeypatch.delenv("TESTREPAIR_MAX_COMPLETION_TOKENS", raising=False)
+    monkeypatch.delenv("TESTREPAIR_REASONING_EFFORT", raising=False)
+    monkeypatch.delenv("TESTREPAIR_RESPONSE_FORMAT", raising=False)
 
 
 class FakeResponse:
@@ -43,6 +61,83 @@ def make_provider():
         model="openai/gpt-oss-20b",
         base_url="https://api.groq.com/openai/v1",
     )
+
+
+@pytest.fixture
+def captured_payloads(monkeypatch):
+    payloads = []
+
+    def urlopen(request, timeout):
+        payloads.append(json.loads(request.data))
+        return FakeResponse({
+            "choices": [{"finish_reason": "stop", "message": {"content": json.dumps(VALID_PROPOSAL)}}],
+        })
+
+    monkeypatch.setattr(real_provider.request, "urlopen", urlopen)
+    return payloads
+
+
+def test_groq_uses_generation_defaults_and_preserves_valid_json(captured_payloads):
+    response = make_provider().generate("Question")
+    payload, = captured_payloads
+    assert payload["max_completion_tokens"] == 4096
+    assert payload["reasoning_effort"] == "low"
+    assert response.invalid_reason is None
+    assert parse_proposal(response.raw_text, expected_scenario_id="S01") == VALID_PROPOSAL
+
+
+@pytest.mark.parametrize("effort", ["low", "medium", "high"])
+def test_groq_uses_configured_generation_options(effort, monkeypatch, captured_payloads):
+    monkeypatch.setenv("TESTREPAIR_MAX_COMPLETION_TOKENS", "3072")
+    monkeypatch.setenv("TESTREPAIR_REASONING_EFFORT", effort)
+    make_provider().generate("Question")
+    payload, = captured_payloads
+    assert payload["max_completion_tokens"] == 3072
+    assert payload["reasoning_effort"] == effort
+
+
+@pytest.mark.parametrize("endpoint", [
+    "https://api.openai.com/v1",
+    "https://api.groq.com.compatible.invalid/v1",
+])
+def test_other_providers_do_not_receive_groq_options(endpoint, monkeypatch, captured_payloads):
+    monkeypatch.setenv("TESTREPAIR_MAX_COMPLETION_TOKENS", "3072")
+    monkeypatch.setenv("TESTREPAIR_REASONING_EFFORT", "medium")
+    provider = real_provider.OpenAICompatibleProvider(
+        api_key="test-secret-key", base_url=endpoint, model="openai/gpt-oss-20b",
+    )
+    provider.generate("Question")
+    payload, = captured_payloads
+    assert "max_completion_tokens" not in payload
+    assert "reasoning_effort" not in payload
+
+
+def test_other_groq_model_only_receives_completion_limit(monkeypatch, captured_payloads):
+    monkeypatch.setenv("TESTREPAIR_REASONING_EFFORT", "high")
+    provider = real_provider.OpenAICompatibleProvider(
+        api_key="test-secret-key", base_url="https://api.groq.com/openai/v1",
+        model="llama-3.3-70b-versatile",
+    )
+    provider.generate("Question")
+    payload, = captured_payloads
+    assert payload["max_completion_tokens"] == 4096
+    assert "reasoning_effort" not in payload
+
+
+@pytest.mark.parametrize("value", ["", "0", "-5", "4.5", "4_096", " 4096", "a"])
+def test_groq_rejects_invalid_completion_limit(value, monkeypatch):
+    monkeypatch.setenv("TESTREPAIR_MAX_COMPLETION_TOKENS", value)
+    with pytest.raises(ProviderError, match="TESTREPAIR_MAX_COMPLETION_TOKENS") as exc_info:
+        make_provider()
+    assert exc_info.value.retryable is False
+
+
+@pytest.mark.parametrize("value", ["", "none", "max", "LOW"])
+def test_gpt_oss_20b_rejects_unsupported_reasoning_effort(value, monkeypatch):
+    monkeypatch.setenv("TESTREPAIR_REASONING_EFFORT", value)
+    with pytest.raises(ProviderError, match="TESTREPAIR_REASONING_EFFORT") as exc_info:
+        make_provider()
+    assert exc_info.value.retryable is False
 
 
 def test_groq_schema_error_retries_with_json_object(monkeypatch):
@@ -177,6 +272,8 @@ def test_format_fallback_omits_field_only_after_specific_errors(monkeypatch):
     assert [row.get("response_format", {}).get("type") for row in payloads] == [
         "json_schema", "json_object", None,
     ]
+    assert all(row["max_completion_tokens"] == 4096 for row in payloads)
+    assert all(row["reasoning_effort"] == "low" for row in payloads)
     assert [row["status_code"] for row in response.metadata["requests"]] == [400, 400, 200]
 
 
@@ -231,16 +328,18 @@ def test_http_date_and_rate_limit_beyond_budget(monkeypatch):
     assert exc_info.value.metadata["requests"][-1]["retry_after_seconds"] == 120
 
 
-def test_truncation_keeps_response_and_usage_without_retry(monkeypatch):
+@pytest.mark.parametrize("content", ["{", json.dumps(VALID_PROPOSAL)], ids=["partial", "parseable"])
+def test_truncation_keeps_response_and_usage_without_retry(content, monkeypatch):
     def urlopen(request, timeout):
         return FakeResponse({
-            "choices": [{"finish_reason": "length", "message": {"content": "{"}}],
+            "choices": [{"finish_reason": "length", "message": {"content": content}}],
             "usage": {"prompt_tokens": 11, "completion_tokens": 4},
         })
 
     monkeypatch.setattr(real_provider.request, "urlopen", urlopen)
     response = make_provider().generate("Question")
-    assert response.raw_text == "{"
-    assert response.invalid_reason
+    assert response.raw_text == content
+    assert response.metadata["finish_reason"] == "length"
+    assert "tronquée" in response.invalid_reason
     assert response.token_usage["total_tokens"] == 15
     assert len(response.metadata["requests"]) == 1

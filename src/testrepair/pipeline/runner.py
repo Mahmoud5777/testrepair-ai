@@ -2,8 +2,11 @@
 
 import math
 import platform
+import re
 import sys
-from dataclasses import asdict
+from collections import Counter
+from dataclasses import asdict, replace
+from functools import partial
 from hashlib import sha256
 from importlib import import_module
 from importlib.metadata import version
@@ -17,10 +20,11 @@ from contracts.models import (
     SCHEMA_VERSION, AnalysisRecord, Analyzer, ModelSettings, RepairContext,
     RepairProposal, RunResult, TechnicalStatus,
 )
+from testrepair.ai.prompt_builder import build_format_correction_prompt
 from testrepair.ai.response_parser import validate_proposal
 
 from .git_diff import source_diff
-from .patch_guard import PatchError, apply_test_patch
+from .patch_guard import NUMBERED_HUNK_REQUIRED, PatchError, apply_test_patch
 from .pytest_runner import PytestRun, run_pytest
 from .result_writer import save_analysis, save_result, write_json
 from .scenarios import SCENARIO_ID, Scenario, load_scenario
@@ -33,8 +37,13 @@ RETRYABLE = {
     "tests_failed",
     "timeout",
 }
+NUMBERED_HUNK_WITH_COUNTS = re.compile(r"@@ -[0-9]{1,9},[0-9]{1,9} \+[0-9]{1,9},[0-9]{1,9} @@")
 
-def _ai_backend(context: RepairContext, settings: ModelSettings) -> AnalysisRecord:
+
+def _ai_backend(
+    context: RepairContext, settings: ModelSettings, *,
+    format_prompt: str | None = None,
+) -> AnalysisRecord:
     try:
         module = import_module("testrepair.ai.service")
         analyze = module.analyze
@@ -43,6 +52,8 @@ def _ai_backend(context: RepairContext, settings: ModelSettings) -> AnalysisReco
             error="AI backend unavailable. Integrate testrepair.ai.service.analyze or use simulated mode.",
             error_kind="provider_error", retryable=False,
         )
+    if format_prompt is not None:
+        return analyze(context, settings, format_prompt=format_prompt)
     return analyze(context, settings)
 
 
@@ -85,6 +96,53 @@ def _pytest_status(report: PytestRun) -> TechnicalStatus | None:
     return None
 
 
+def _correct_patch_format(
+    initial: AnalysisRecord, context: RepairContext, settings: ModelSettings,
+    workspace: Path, allowed: frozenset[str], evidence: Path,
+) -> tuple[str | None, AnalysisRecord | None] | None:
+    proposal = initial.proposal
+    if proposal is None or proposal.patch is None:
+        return None
+    original_lines = proposal.patch.replace("\r\n", "\n").rstrip("\n").split("\n")
+    paths = {line.removeprefix("--- a/") for line in original_lines if line.startswith("--- a/")}
+    if "@@" not in original_lines or not paths or not paths <= allowed:
+        return None
+    test_files = tuple(file for file in context.test_files if file.path in paths)
+
+    directory = evidence / "format-correction"
+    directory.mkdir()
+    analyze = partial(_ai_backend, format_prompt=build_format_correction_prompt(proposal, test_files))
+    correction, status, error = _analyze(analyze, context, settings)
+    save_analysis(directory, settings, context, correction, error)
+
+    applied = None
+    try:
+        if status is not None or correction is None or correction.proposal is None:
+            raise PatchError(error or "Format correction returned no proposal")
+        candidate = correction.proposal
+        if candidate.patch is not None:
+            (directory / "proposal.diff").write_text(candidate.patch, encoding="utf-8", newline="\n")
+        if replace(candidate, patch=proposal.patch) != proposal:
+            raise PatchError("Format correction changed proposal fields outside the patch")
+        if candidate.patch is None:
+            raise PatchError("Format correction returned no patch")
+        corrected_lines = candidate.patch.replace("\r\n", "\n").rstrip("\n").split("\n")
+        if len(corrected_lines) != len(original_lines) or not all(
+            NUMBERED_HUNK_WITH_COUNTS.fullmatch(after) if before == "@@" else before == after
+            for before, after in zip(original_lines, corrected_lines)
+        ):
+            raise PatchError("Format correction must change only bare hunk headers and include both counts")
+        applied = apply_test_patch(candidate.patch, workspace, allowed)
+    except (PatchError, OSError, SubprocessError) as exc:
+        error = str(exc)
+    write_json(directory / "validation.json", {
+        "initial_error": NUMBERED_HUNK_REQUIRED,
+        "accepted": applied is not None,
+        "error": error,
+    })
+    return applied, correction
+
+
 def _attempt(
     scenario: Scenario, diff: str, run_directory: Path, attempt: int,
     settings: ModelSettings, analyze: Analyzer, pytest_timeout: float,
@@ -95,9 +153,18 @@ def _attempt(
     stage = "pytest_before"
     before = after = None
     diagnosis = patch_path = applied_patch_path = None
-    analysis = None
+    analysis = correction = None
+    format_attempted = False
 
     def finish(status: TechnicalStatus, error: str | None = None) -> tuple[RunResult, bool]:
+        token_usage = analysis.token_usage if analysis else None
+        cost = analysis.cost if analysis else None
+        if correction is not None:
+            totals = Counter(token_usage or {})
+            totals.update(correction.token_usage or {})
+            token_usage = dict(totals) or None
+            if correction.cost is not None:
+                cost = (cost or 0) + correction.cost
         result = RunResult(
             schema_version=SCHEMA_VERSION, run_id=run_directory.name,
             scenario_id=scenario.scenario_id, prompt_variant=settings.prompt_variant,
@@ -107,11 +174,10 @@ def _attempt(
             after_summary=after.summary if after else None,
             patch_path=patch_path, log_path=f"attempt-{attempt}/attempt.json",
             duration_seconds=round(perf_counter() - started, 6),
-            token_usage=analysis.token_usage if analysis else None,
-            cost=analysis.cost if analysis else None, error=error,
+            token_usage=token_usage, cost=cost, error=error,
             applied_patch_path=applied_patch_path,
         )
-        retry = status in RETRYABLE and (analysis is None or analysis.retryable is not False)
+        retry = not format_attempted and status in RETRYABLE and (analysis is None or analysis.retryable is not False)
         return result, retry and (status != "timeout" or stage == "analysis")
 
     files = scenario.after_files + scenario.test_files
@@ -149,7 +215,21 @@ def _attempt(
             try:
                 applied = apply_test_patch(proposal.patch, workspace, scenario.allowed_test_files)
             except PatchError as exc:
-                return finish("patch_rejected", str(exc))
+                initial_error = str(exc)
+                if (
+                    initial_error != NUMBERED_HUNK_REQUIRED or attempt != 1
+                    or settings.prompt_variant != "P1" or analyze is not _ai_backend
+                ):
+                    return finish("patch_rejected", initial_error)
+                response = _correct_patch_format(
+                    analysis, context, settings, workspace, scenario.allowed_test_files, evidence,
+                )
+                if response is None:
+                    return finish("patch_rejected", initial_error)
+                format_attempted = True
+                applied, correction = response
+                if applied is None:
+                    return finish("patch_rejected", initial_error)
             (evidence / "applied.diff").write_text(applied, encoding="utf-8", newline="\n")
             applied_patch_path = f"attempt-{attempt}/applied.diff"
             stage = "pytest_after"
@@ -215,13 +295,16 @@ def run_scenario(
     for attempt in range(1, max_attempts + 1):
         result, retry = _attempt(scenario, diff, run_directory, attempt, settings, analyzer, pytest_timeout)
         attempt_directory = run_directory / f"attempt-{attempt}"
-        write_json(attempt_directory / "attempt.json", {
+        log = {
             "stage": result.stage, "status": result.technical_status, "error": result.error,
             "analysis": "analysis.json" if (attempt_directory / "analysis.json").is_file() else None,
             "pytest_before": "before/" if (attempt_directory / "before").is_dir() else None,
             "pytest_after": "after/" if (attempt_directory / "after").is_dir() else None,
             "applied_patch": "applied.diff" if result.applied_patch_path else None,
-        })
+        }
+        if (attempt_directory / "format-correction/validation.json").is_file():
+            log["format_correction"] = "format-correction/validation.json"
+        write_json(attempt_directory / "attempt.json", log)
         save_result(run_directory, attempt_directory, result)
         if not retry:
             break

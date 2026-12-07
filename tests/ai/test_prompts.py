@@ -55,3 +55,25 @@ def test_patch_examples_do_not_bias_real_scenario_api_names():
         assert 'result = library.find_book("B7")' not in prompt
         assert "tests/test_example.py" in prompt
         assert "never copy its path" in prompt.lower()
+
+
+def test_p1_diagnosis_uses_the_approved_contract():
+    instructions, _, _ = build_prompt(sample_context(), variant="P1").partition("CONTEXT_JSON:")
+    assert "documented requirements as the authority for intended behavior" in instructions
+    assert "A code change alone never proves that a behavior was approved" in instructions
+    assert 'If the code violates an explicit requirement and the test checks that requirement, return "bug_probable" with patch=null' in instructions
+    assert "restriction on modifying business source code does not change the diagnosis" in instructions
+    assert '"incertain" with patch=null even if the code contains a concrete value' in instructions
+    assert "Name the missing approved value in missing_information" in instructions
+
+
+def test_p1_requests_a_numbered_diff_and_preserves_checks():
+    instructions, _, _ = build_prompt(sample_context(), variant="P1").partition("CONTEXT_JSON:")
+    assert "Keep every existing test function and its name" in instructions
+    assert "Keep the assertions and their intent" in instructions
+    assert "Preserve successful and rejected cases" in instructions
+    assert "a rejected operation leaves state unchanged" in instructions
+    assert "numbered hunk header" in instructions
+    assert "Identical removals and additions do not count as a change" in instructions
+    assert "Exclude non-unified markers such as *** Begin Patch and *** End Patch" in instructions
+    assert 'If you cannot produce a justified, valid diff, return "incertain" with patch=null' in instructions

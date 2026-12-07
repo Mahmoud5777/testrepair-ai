@@ -12,6 +12,7 @@ from .git_diff import git_environment
 from .scenarios import FILE_PATH
 
 MAX_PATCH_BYTES = 65536
+NUMBERED_HUNK_REQUIRED = "Expected a numbered unified diff hunk"
 HUNK = re.compile(r"@@ -([0-9]{1,9})(?:,([0-9]{1,9}))? \+([0-9]{1,9})(?:,([0-9]{1,9}))? @@.*")
 METADATA = re.compile(r"index [0-9a-f]+\.\.[0-9a-f]+(?: 100644)?")
 NO_NEWLINE = "\\ No newline at end of file"
@@ -67,13 +68,18 @@ def _sides(body: list[str]) -> tuple[list[str], list[str]]:
     return old_side, new_side
 
 
-def _anchor(original: list[str], old: list[str], header: re.Match | None) -> int:
+def _anchor(
+    original: list[str], old: list[str], header: re.Match | None, *,
+    recover_hunks: bool, require_unique: bool = False,
+) -> int:
     if header:
         start = int(header[1]) - 1
         if start < 0 or (int(header[3]) < 1 and header[4] != "0"):
             raise PatchError("Invalid numbered hunk")
-        if original[start:start + len(old)] == old:
+        if not require_unique and original[start:start + len(old)] == old:
             return start
+    if not recover_hunks:
+        raise PatchError("Hunk context does not match the original lines at the declared position")
     positions = [
         pos for pos in range(len(original) - len(old) + 1)
         if original[pos] == old[0] and original[pos:pos + len(old)] == old
@@ -83,7 +89,9 @@ def _anchor(original: list[str], old: list[str], header: re.Match | None) -> int
     return positions[0]
 
 
-def _read_edits(patch: str, workspace: Path, allowed: frozenset[str]) -> dict[str, tuple[str, str]]:
+def _read_edits(
+    patch: str, workspace: Path, allowed: frozenset[str], *, recover_hunks: bool,
+) -> dict[str, tuple[str, str]]:
     lines = patch.rstrip("\n").split("\n")
     edits = {}
     cursor = 0
@@ -98,25 +106,53 @@ def _read_edits(patch: str, workspace: Path, allowed: frozenset[str]) -> dict[st
         original = StringIO(original_text).readlines()
         updated: list[str] = []
         previous_end = 0
+        previous_context_end = 0
         first_hunk = cursor
         while cursor < len(lines) and not lines[cursor].startswith(("--- a/", "diff --git ")):
             header = HUNK.fullmatch(lines[cursor])
-            if not header and lines[cursor] != "@@":
-                raise PatchError("Expected a unified diff hunk")
+            if not header and (not recover_hunks or lines[cursor] != "@@"):
+                raise PatchError(NUMBERED_HUNK_REQUIRED)
             cursor += 1
             start = cursor
             while cursor < len(lines) and not lines[cursor].startswith(("@@", "--- a/", "diff --git ")):
                 cursor += 1
-            old_side, new_side = _sides(lines[start:cursor])
-            if header and (int(header[2] or "1"), int(header[4] or "1")) != (
-                len(old_side), len(new_side),
-            ):
-                raise PatchError("Malformed diff hunk size")
-            position = _anchor(original, old_side, header)
-            if position < previous_end:
+            body = lines[start:cursor]
+            old_side, new_side = _sides(body)
+            omitted = 0
+            if header:
+                old_count, new_count = int(header[2] or "1"), int(header[4] or "1")
+                omitted = old_count - len(old_side)
+                if omitted != new_count - len(new_side) or omitted < 0 or (omitted and not recover_hunks):
+                    raise PatchError("Malformed diff hunk size")
+                if omitted and not (
+                    any(line.startswith("-") for line in body)
+                    and any(line.startswith("+") for line in body)
+                ):
+                    raise PatchError("Malformed diff hunk size: reconstruction requires a replacement")
+
+            position = _anchor(
+                original, old_side, header, recover_hunks=recover_hunks, require_unique=bool(omitted),
+            )
+            context_start, context_end = position, position + len(old_side)
+            new_position = position + len(updated) - previous_end
+            if header and not recover_hunks and int(header[3]) != new_position + (1 if new_count else 0):
+                raise PatchError("Hunk does not match the declared new line position")
+            if omitted:
+                # A symmetric overcount can represent omitted context. Verify
+                # its placement on both sides without adding any inferred edits.
+                context_start = int(header[1]) - 1
+                context_end = context_start + old_count
+                leading = position - context_start
+                if (
+                    not 0 <= leading <= omitted or context_end > len(original)
+                    or new_position != int(header[3]) - 1 + leading
+                ):
+                    raise PatchError("Malformed diff hunk size: inconsistent omitted context")
+            if context_start < previous_context_end:
                 raise PatchError("Hunks overlap or are out of order")
             updated += original[previous_end:position] + new_side
             previous_end = position + len(old_side)
+            previous_context_end = context_end
         if cursor == first_hunk:
             raise PatchError("Expected a unified diff hunk")
         updated += original[previous_end:]
@@ -296,12 +332,17 @@ def _check_edit(old: str, new: str, modules: set[str], symbols: set[str]) -> Non
                 raise PatchError("An assertion must check a result")
 
 
-def apply_test_patch(patch: str, workspace: Path, allowed: frozenset[str]) -> str:
+def apply_test_patch(
+    patch: str, workspace: Path, allowed: frozenset[str], *, recover_hunks: bool = False,
+) -> str:
+    """Apply a numbered diff. Manual archive replay may opt into hunk recovery."""
     patch = patch.replace("\r\n", "\n")
     if len(patch.encode("utf-8")) > MAX_PATCH_BYTES or "\r" in patch or "\x00" in patch:
         raise PatchError("Invalid or oversized patch")
+    if re.search(r"^\*\*\* ", patch, re.MULTILINE):
+        raise PatchError("Non-unified patch marker")
     workspace = workspace.resolve()
-    edits = _read_edits(patch, workspace, allowed)
+    edits = _read_edits(patch, workspace, allowed, recover_hunks=recover_hunks)
     modules, symbols = _source_names(workspace)
     for old, new in edits.values():
         if old == new:

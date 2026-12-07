@@ -7,8 +7,29 @@ import re
 from contracts.models import SCHEMA_VERSION
 
 DIAGNOSES = {"test_obsolete", "bug_probable", "incertain"}
-_REQUIRED = {"schema_version", "scenario_id", "diagnosis", "justification", "missing_information", "patch"}
 _FENCE = re.compile(r"\x60\x60\x60(?:json)?[ \t]*\r?\n(.*?)\r?\n\x60\x60\x60", re.I | re.S)
+
+
+def proposal_json_schema() -> dict:
+    """Return the structural contract supported by strict Chat Completions."""
+    properties = {
+        "schema_version": {"type": "string", "enum": [SCHEMA_VERSION]},
+        "scenario_id": {"type": "string"},
+        "diagnosis": {"type": "string", "enum": sorted(DIAGNOSES)},
+        "justification": {"type": "string"},
+        "missing_information": {"type": "array", "items": {"type": "string"}},
+        "patch": {"type": ["string", "null"]},
+    }
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": list(properties),
+        "additionalProperties": False,
+    }
+
+
+PROPOSAL_FIELDS = tuple(proposal_json_schema()["required"])
+_REQUIRED = frozenset(PROPOSAL_FIELDS)
 
 
 class InvalidResponse(ValueError):
