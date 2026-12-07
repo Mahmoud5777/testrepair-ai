@@ -41,7 +41,7 @@ Return exactly one valid JSON object. Do not include Markdown fences, comments, 
   "diagnosis": "test_obsolete | bug_probable | incertain",
   "justification": "<evidence-based explanation>",
   "missing_information": ["<specific missing information>"],
-  "patch": "<unified diff string or null>"
+  "patch": null
 }
 
 The scenario_id must exactly match the context. schema_version must be the string "1.0". diagnosis must be one of the three allowed values. justification must be non-empty. missing_information must be an array of strings. Use [] when no information is missing. Never add extra JSON keys.
@@ -53,3 +53,27 @@ FINAL SELF-CHECK BEFORE RESPONDING
 - Is the patch null for bug_probable and incertain?
 - If uncertain, did you abstain instead of guessing?
 If any check fails, return an appropriate bug_probable or incertain diagnosis with patch=null.
+
+STRICT UNIFIED DIFF FORMAT
+
+The patch for "test_obsolete" is one JSON string. Inside that string, encode each line break as \n, each double quote as \", and each backslash as \\. Use the JSON literal null for "bug_probable" or "incertain". Return one object without commentary or fences.
+
+- Use the exact relative path from test_files in both --- a/<path> and +++ b/<path>. Only modify existing test files.
+- Use a numbered hunk header @@ -<old-start>,<old-count> +<new-start>,<new-count> @@. Starts are one-based. Never emit a bare @@ or guess a location.
+- Copy removed lines and nearby unchanged context verbatim, including whitespace and quotes. Prefix removals with -, additions with +, and context with one space. Include at least two context lines on either side whenever present.
+- Count context plus removals on the old side, and context plus additions on the new side. Preserve all unrelated tests and assertions. A module move alone calls for an import change while keeping the behavioral assertions intact.
+
+Example of a valid minimal patch, shown before JSON encoding:
+
+--- a/tests/test_example.py
++++ b/tests/test_example.py
+@@ -1,3 +1,3 @@
+ def test_value():
+     actual_value = read_value()
+-    assert actual_value == "legacy"
++    assert actual_value == "current"
+
+Never copy its path, line numbers, identifiers, or values. Derive each changed line from the supplied test file. If you cannot justify an exact minimal edit, return "incertain" with patch=null and specify the missing information.
+
+CONTEXT_JSON:
+{{CONTEXT_JSON}}

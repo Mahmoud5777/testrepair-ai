@@ -2,7 +2,6 @@
 """AI orchestration service compatible with typed and legacy APIs."""
 from __future__ import annotations
 
-import json
 import re
 import time
 from dataclasses import asdict
@@ -15,9 +14,10 @@ from contracts.models import RepairContext as PipelineContext
 from contracts.models import RepairProposal as PipelineProposal
 
 from testrepair.ai.prompt_builder import build_prompt
-from testrepair.ai.provider import AIProvider, ProviderError
+from testrepair.ai.provider import AIProvider, ProviderError, redact_secrets
 from testrepair.ai.real_provider import OpenAICompatibleProvider
-from testrepair.ai.response_parser import parse_proposal
+from testrepair.ai.response_parser import InvalidResponse, parse_proposal
+from testrepair.pipeline.result_writer import write_json
 from testrepair.contracts import (
     AnalysisRecord,
     ModelSettings,
@@ -88,11 +88,8 @@ class AIService:
         )
 
         if not typed_call:
-            result["technical_status"] = (
-                "analyzed" if positional_legacy_call
-                else "success" if result["technical_status"] == "analyzed"
-                else result["technical_status"]
-            )
+            if result["technical_status"] == "analyzed" and not positional_legacy_call:
+                result["technical_status"] = "success"
             return result
 
         proposal_data = result.get("proposal")
@@ -129,6 +126,7 @@ class AIService:
                 "prompt_variant": variant,
                 "attempt": context_dict.get("attempt", 1),
                 "prompt_log_path": result.get("log_path"),
+                "provider": result.get("provider_metadata"),
             },
         )
 
@@ -148,32 +146,53 @@ class AIService:
         parsed = None
         response = None
         error = None
-        technical_status = "success"
+        technical_status = "analyzed"
+        retryable = None
+        provider_metadata = None
+        api_key = getattr(self.provider, "api_key", None)
 
         try:
-            prompt = build_prompt(context, variant=prompt_variant)
+            prompt = redact_secrets(build_prompt(context, variant=prompt_variant), api_key)
 
             response = self.provider.generate(
                 prompt,
                 timeout=timeout,
             )
 
-            raw_text = response.raw_text
-
+            provider_metadata = getattr(response, "metadata", None)
+            generated = response.raw_text
+            if isinstance(generated, str):
+                raw_text = redact_secrets(generated, api_key)
+            if reason := getattr(response, "invalid_reason", None):
+                raise InvalidResponse(reason)
+            if generated != raw_text:
+                raise InvalidResponse("Réponse non textuelle, mal codée ou masquée.")
             parsed = parse_proposal(
                 raw_text,
                 expected_scenario_id=context.get("scenario_id"),
             )
-
-            technical_status = "analyzed"
-
-        except Exception as exc:
-            error = f"{type(exc).__name__}: {exc}"
-            technical_status = (
-                "timeout" if isinstance(exc, TimeoutError)
-                else "invalid_response" if response is not None
-                else "provider_error"
+            decoded_fields = (
+                parsed["scenario_id"], parsed["justification"], parsed["patch"] or "",
+                *parsed["missing_information"],
             )
+            if any(redact_secrets(value, api_key) != value for value in decoded_fields):
+                raw_text = "[REDACTED]"
+                parsed = None
+                raise InvalidResponse("Donnée sensible détectée dans la réponse.")
+        except ProviderError as exc:
+            error = redact_secrets(f"{type(exc).__name__}: {exc}", api_key)
+            technical_status = exc.kind
+            retryable = exc.retryable
+            provider_metadata = exc.metadata
+        except TimeoutError:
+            error = "Délai fournisseur dépassé."
+            technical_status = "timeout"
+        except Exception as exc:
+            parsed = None
+            error = redact_secrets(f"{type(exc).__name__}: {exc}", api_key)
+            technical_status = "invalid_response" if response is not None else "provider_error"
+            if response is None:
+                retryable = False
 
         duration = time.perf_counter() - started
 
@@ -198,9 +217,9 @@ class AIService:
                 run_id,
             )[:100] or "run"
 
-            log_path = log_dir / (
-                f"{safe_run_id}_{prompt_variant}_attempt{attempt}.json"
-            )
+            safe_variant = prompt_variant if prompt_variant in {"P1", "P2"} else "invalid"
+            safe_attempt = attempt if type(attempt) is int else 0
+            log_path = log_dir / f"{safe_run_id}_{safe_variant}_attempt{safe_attempt}.json"
 
             log_payload = {
                 "run_id": run_id,
@@ -216,17 +235,9 @@ class AIService:
                 "token_usage": token_usage,
                 "cost": cost,
                 "error": error,
+                "provider_metadata": provider_metadata,
             }
-
-            log_path.write_text(
-                json.dumps(
-                    log_payload,
-                    ensure_ascii=False,
-                    indent=2,
-                    default=str,
-                ),
-                encoding="utf-8",
-            )
+            write_json(log_path, log_payload)
 
         return {
             "proposal": parsed,
@@ -240,6 +251,8 @@ class AIService:
             "log_path": str(log_path) if log_path is not None else None,
             "prompt": prompt,
             "raw_response": raw_text,
+            "retryable": retryable,
+            "provider_metadata": provider_metadata,
         }
 
 
@@ -260,7 +273,7 @@ def analyze_with_provider(
         error=data["error"], error_kind=error_kind,
         prompt=data["prompt"], raw_response=data["raw_response"],
         duration_seconds=data["duration_seconds"], token_usage=data["token_usage"],
-        cost=data["cost"],
+        cost=data["cost"], retryable=data["retryable"], provider_metadata=data["provider_metadata"],
     )
 
 
@@ -272,5 +285,5 @@ def analyze(context: PipelineContext, settings: PipelineSettings) -> PipelineRec
             temperature=settings.temperature,
         )
     except ProviderError as exc:
-        return PipelineRecord(error=str(exc), error_kind="provider_error")
+        return PipelineRecord(error=str(exc), error_kind=exc.kind, retryable=False)
     return analyze_with_provider(context, settings, provider)

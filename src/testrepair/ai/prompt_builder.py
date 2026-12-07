@@ -26,6 +26,8 @@ FORBIDDEN_FIELDS = {
     "reference_repair",
     "ground_truth",
     "verdict",
+    "reference_equivalent",
+    "expected_verdict",
 }
 
 
@@ -35,6 +37,8 @@ def _to_json_safe(value: Any) -> Any:
         return _to_json_safe(asdict(value))
 
     if isinstance(value, dict):
+        if FORBIDDEN_FIELDS.intersection(value):
+            raise ValueError("Le contexte contient des champs réservés à l'évaluation.")
         return {
             str(key): _to_json_safe(item)
             for key, item in value.items()

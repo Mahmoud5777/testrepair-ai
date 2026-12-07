@@ -46,3 +46,12 @@ def test_prompts_forbid_business_code_changes_and_reference_leakage():
     assert "business source code" in p2
     assert "reference tests" in p2
     assert "ground truth" not in p2
+
+
+
+def test_patch_examples_do_not_bias_real_scenario_api_names():
+    for variant in ("P1", "P2"):
+        prompt = build_prompt(sample_context(), variant=variant)
+        assert 'result = library.find_book("B7")' not in prompt
+        assert "tests/test_example.py" in prompt
+        assert "never copy its path" in prompt.lower()

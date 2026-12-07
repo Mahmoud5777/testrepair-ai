@@ -1,7 +1,7 @@
 """Version 1.0 data exchanged between the pipeline and the AI backend."""
 
 from dataclasses import dataclass
-from typing import Literal, Protocol
+from typing import Any, Literal, Protocol
 
 SCHEMA_VERSION = "1.0"
 Diagnosis = Literal["test_obsolete", "bug_probable", "incertain"]
@@ -66,6 +66,8 @@ class AnalysisRecord:
     duration_seconds: float | None = None
     token_usage: dict[str, int] | None = None
     cost: float | None = None
+    retryable: bool | None = None
+    provider_metadata: dict[str, Any] | None = None
 
 
 class Analyzer(Protocol):
@@ -101,3 +103,4 @@ class RunResult:
     token_usage: dict[str, int] | None
     cost: float | None
     error: str | None
+    applied_patch_path: str | None = None

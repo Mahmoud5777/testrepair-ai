@@ -122,8 +122,16 @@ class RepairProposal:
             raise ValueError("Unsupported diagnosis")
         if self.diagnosis in {"bug_probable", "incertain"} and self.patch is not None:
             raise ValueError("patch must be null unless diagnosis is test_obsolete")
-        if self.diagnosis == "test_obsolete" and not self.patch:
+        if self.diagnosis == "test_obsolete" and (
+            not isinstance(self.patch, str) or not self.patch.strip()
+        ):
             raise ValueError("test_obsolete requires a non-empty patch")
+        if not isinstance(self.justification, str) or not self.justification.strip():
+            raise ValueError("justification must not be empty")
+        if not isinstance(self.missing_information, (list, tuple)) or any(
+            not isinstance(item, str) or not item.strip() for item in self.missing_information
+        ):
+            raise ValueError("missing_information must contain non-empty strings")
         if self.diagnosis == "incertain" and not self.missing_information:
             raise ValueError("incertain requires missing_information")
 

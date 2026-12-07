@@ -6,7 +6,7 @@ Your task:
 3. Propose a patch only when the test is demonstrably obsolete because the documented behavior changed.
 
 Decision rules:
-- Use "test_obsolete" only when the supplied requirements or an explicit code change establish that the test expectation is outdated.
+- Use "test_obsolete" only when documented requirements establish that the test expectation is outdated.
 - Use "bug_probable" when the evidence indicates that business behavior violates a requirement. Do not modify tests to hide a product defect.
 - Use "incertain" when evidence is insufficient or contradictory. Explain what information is missing.
 - Preserve the intent and meaningful assertions of existing tests.
@@ -27,7 +27,31 @@ Return exactly one JSON object and no Markdown fences or additional prose, using
   "diagnosis": "test_obsolete | bug_probable | incertain",
   "justification": "<concise evidence-based explanation>",
   "missing_information": ["<missing fact, if any>"],
-  "patch": "<unified diff string or null>"
+  "patch": null
 }
 
 The scenario_id must exactly match the supplied context. Use an empty missing_information array when no information is missing. For test_obsolete, patch must be a non-empty unified diff. For bug_probable or incertain, patch must be null.
+
+STRICT UNIFIED DIFF FORMAT
+
+The patch for "test_obsolete" is one JSON string. Inside that string, encode each line break as \n, each double quote as \", and each backslash as \\. Use the JSON literal null for "bug_probable" or "incertain". Return one object without commentary or fences.
+
+- Use the exact relative path from test_files in both --- a/<path> and +++ b/<path>. Only modify existing test files.
+- Use a numbered hunk header @@ -<old-start>,<old-count> +<new-start>,<new-count> @@. Starts are one-based. Never emit a bare @@ or guess a location.
+- Copy removed lines and nearby unchanged context verbatim, including whitespace and quotes. Prefix removals with -, additions with +, and context with one space. Include at least two context lines on either side whenever present.
+- Count context plus removals on the old side, and context plus additions on the new side. Preserve all unrelated tests and assertions. A module move alone calls for an import change while keeping the behavioral assertions intact.
+
+Example of a valid minimal patch, shown before JSON encoding:
+
+--- a/tests/test_example.py
++++ b/tests/test_example.py
+@@ -1,3 +1,3 @@
+ def test_value():
+     actual_value = read_value()
+-    assert actual_value == "legacy"
++    assert actual_value == "current"
+
+Never copy its path, line numbers, identifiers, or values. Derive each changed line from the supplied test file. If you cannot justify an exact minimal edit, return "incertain" with patch=null and specify the missing information.
+
+CONTEXT_JSON:
+{{CONTEXT_JSON}}

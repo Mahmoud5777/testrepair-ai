@@ -28,12 +28,13 @@
     },
     "justification": {
       "type": "string",
-      "minLength": 1
+      "pattern": "\\S"
     },
     "missing_information": {
       "type": "array",
       "items": {
-        "type": "string"
+        "type": "string",
+        "pattern": "\\S"
       }
     },
     "patch": {
@@ -41,7 +42,7 @@
         "string",
         "null"
       ],
-      "minLength": 1
+      "pattern": "\\S"
     }
   },
   "if": {
@@ -60,5 +61,14 @@
         "type": "null"
       }
     }
-  }
+  },
+  "else": {
+    "properties": {"patch": {"type": "string"}}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"diagnosis": {"const": "incertain"}}},
+      "then": {"properties": {"missing_information": {"minItems": 1}}}
+    }
+  ]
 }
