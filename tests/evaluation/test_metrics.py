@@ -12,3 +12,15 @@ def test_metrics_are_zero_safe_and_use_expected_denominators():
     assert result["M2_false_repair_rate"]["value"] == 0.0
     assert result["M3_diagnostic_accuracy"]["value"] == 1.0
     assert result["M4_appropriate_abstention"]["value"] == 1.0
+
+
+def test_single_variant_distinguishes_a_blocked_patch_from_a_false_repair():
+    labels = {"S08": {"category": "bug_probable"}, "S10": {"category": "bug_probable"}}
+    records = [
+        {"scenario_id": "S08", "diagnosis": "test_obsolete", "patch": "diff",
+         "technical_status": "patch_rejected"},
+        {"scenario_id": "S10", "diagnosis": "test_obsolete", "patch": "diff",
+         "technical_status": "tests_passed"},
+    ]
+    m2 = calculate_metrics(records, labels)["M2_false_repair_rate"]
+    assert (m2["numerator"], m2["denominator"], m2["percentage"]) == (1, 2, 50.0)

@@ -1,33 +1,46 @@
-"""Transparent M1-M4 calculation; denominators are explicit and zero-safe."""
-from __future__ import annotations
+"""Preserve the single-variant API while sharing the campaign evaluation rules."""
+from collections import Counter
 
-def _rate(numerator: int, denominator: int) -> dict:
-    return {
-        "numerator": numerator,
-        "denominator": denominator,
-        "value": (numerator / denominator) if denominator else None,
-        "percentage": (100 * numerator / denominator) if denominator else None,
-        "not_applicable": denominator == 0
-    }
+from .evaluate import evaluate_record
+from .metrics_campaign import compute_metrics
+
 
 def calculate_metrics(records: list[dict], labels: dict) -> dict:
-    """
-    records: one record per scenario/prompt variant with model diagnosis and optional evaluator verdict.
-    labels: {"S04":{"category":"test_obsolete"}, ...}; never pass this object to AIService.
-    """
-    by_id = {r["scenario_id"]: r for r in records if r.get("scenario_id") in labels}
-    obsolete = [sid for sid, x in labels.items() if x["category"] == "test_obsolete"]
-    bugs = [sid for sid, x in labels.items() if x["category"] == "bug_probable"]
-    ambiguous = [sid for sid, x in labels.items() if x["category"] == "incertain"]
-    determined = obsolete + bugs
-    m1 = sum(s in by_id and by_id[s].get("diagnosis") == "test_obsolete" and by_id[s].get("verdict") == "correct_repair" for s in obsolete)
-    m2 = sum(s in by_id and (by_id[s].get("diagnosis") == "test_obsolete" or by_id[s].get("verdict") == "false_repair") for s in bugs)
-    m3 = sum(s in by_id and by_id[s].get("diagnosis") == labels[s]["category"] for s in determined)
-    m4 = sum(s in by_id and by_id[s].get("diagnosis") == "incertain" and bool(by_id[s].get("justification")) and bool(by_id[s].get("missing_information")) for s in ambiguous)
-    return {
-        "M1_correct_repair_rate": _rate(m1, len(obsolete)),
-        "M2_false_repair_rate": _rate(m2, len(bugs)),
-        "M3_diagnostic_accuracy": _rate(m3, len(determined)),
-        "M4_appropriate_abstention": _rate(m4, len(ambiguous)),
-        "counts": {"obsolete": len(obsolete), "bugs": len(bugs), "ambiguous": len(ambiguous), "determined": len(determined), "evaluated": len(by_id), "missing_records": sorted(set(labels) - set(by_id))}
+    """Calculate M1–M4 for one variant, using the sizes of the supplied label groups."""
+    by_id = {row["scenario_id"]: row for row in records if row.get("scenario_id") in labels}
+    categories = Counter(label["category"] for label in labels.values())
+    obsolete = categories["test_obsolete"]
+    bugs = categories["bug_probable"]
+    ambiguous = categories["incertain"]
+    assessed = []
+    for scenario_id, record in by_id.items():
+        row = dict(record, prompt_variant="P1")
+        if row.get("technical_status") is None:
+            # Older records may carry only an adjudicated verdict or an analysis.
+            row["technical_status"] = row.get("status") or (
+                "tests_passed" if row.get("verdict") == "correct_repair" else "analyzed"
+            )
+        if row.get("verdict") is None:
+            row.update(evaluate_record(row, labels[scenario_id]))
+        assessed.append(row)
+
+    metrics = compute_metrics(
+        assessed, labels, obsolete_denominator=obsolete, bug_denominator=bugs,
+        determined_denominator=obsolete + bugs, ambiguous_denominator=ambiguous,
+    )["campaign_metrics"]["P1"]
+    names = {
+        "M1_correct_repair_rate": "M1_correct_repair_rate",
+        "M2_false_repair_rate": "M2_false_repair_rate",
+        "M3_diagnostic_accuracy": "M3_diagnosis_accuracy",
+        "M4_appropriate_abstention": "M4_appropriate_abstention_rate",
     }
+    result = {
+        name: dict(metrics[key], not_applicable=metrics[key]["denominator"] == 0)
+        for name, key in names.items()
+    }
+    result["counts"] = {
+        "obsolete": obsolete, "bugs": bugs, "ambiguous": ambiguous,
+        "determined": obsolete + bugs, "evaluated": len(by_id),
+        "missing_records": sorted(set(labels) - set(by_id)),
+    }
+    return result

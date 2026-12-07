@@ -20,15 +20,21 @@ $selectionPath = Resolve-LocalPath $Selection
 $csvPath = Resolve-LocalPath $InputCsv
 $reviewPath = Resolve-LocalPath $OutputJson
 $selectionData = Get-Content -LiteralPath $selectionPath -Raw -Encoding UTF8 | ConvertFrom-Json
+if ($selectionData.runs -isnot [array] -or $selectionData.runs.Count -eq 0) {
+    throw "La sélection doit contenir une liste non vide de chemins result.json."
+}
 $runs = @{}
 foreach ($relative in $selectionData.runs) {
-    if ($relative -notmatch '^P[12]/[0-9a-f]{32}/result\.json$') { throw "Chemin de résultat invalide dans la sélection." }
+    if ($relative -isnot [string] -or $relative -cnotmatch '\A(?:[A-Za-z0-9_-]+/)*([0-9a-f]{32})/result\.json\z') {
+        throw "Chemin de résultat invalide dans la sélection."
+    }
+    $id = $Matches[1]
     $path = Join-Path $resultsPath $relative
     $record = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
-    if ($record.run_id -ne ($relative -split '/')[1] -or $runs.ContainsKey($record.run_id)) {
+    if ($record.run_id -cne $id -or $record.prompt_variant -notin @("P1", "P2") -or $runs.ContainsKey($id)) {
         throw "Identifiant invalide ou dupliqué dans la sélection."
     }
-    $runs[$record.run_id] = $record
+    $runs[$id] = $record
 }
 
 $verdicts = [ordered]@{}
@@ -49,10 +55,6 @@ foreach ($row in (Import-Csv -LiteralPath $csvPath -Encoding UTF8)) {
     $verdicts[$id] = $verdict
 }
 
-$pending = @($runs.Values | Where-Object {
-    $_.technical_status -eq "tests_passed" -and $_.patch_path -and -not $verdicts.Contains($_.run_id)
-})
-if ($pending.Count) { throw "Revues manquantes pour les patches avec tests réussis ($($pending.run_id -join ', '))." }
 New-Item -ItemType Directory -Path (Split-Path -Parent $reviewPath) -Force | Out-Null
 [IO.File]::WriteAllText($reviewPath, (ConvertTo-Json -InputObject $verdicts -Depth 3) + [Environment]::NewLine, [Text.UTF8Encoding]::new($false))
 Write-Host "Revue vérifiée de $($verdicts.Count) patch(s). $reviewPath"

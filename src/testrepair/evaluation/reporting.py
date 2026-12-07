@@ -44,9 +44,10 @@ def _load_run(path: Path, record: dict[str, Any]) -> dict[str, Any]:
         if trace_path.is_file():
             trace = _read_json(trace_path)
             proposal = (trace.get("analysis") or {}).get("proposal")
-            if proposal is not None:
+            if isinstance(proposal, dict):
                 for field in ("patch", "justification", "missing_information"):
-                    record[field] = proposal.get(field)
+                    if field in proposal:
+                        record[field] = proposal[field]
     return record
 
 
@@ -155,14 +156,12 @@ def _normalise_variant(row: dict[str, Any]) -> str:
 
 
 def _metric_value(metrics: dict[str, Any], key: str) -> str:
-    item = metrics.get(key)
-    if isinstance(item, dict):
-        value = item.get("percentage", item.get("value", item.get("rate")))
-        if value is None:
-            return str(item.get("status", "N/A"))
-        unit = "%" if item.get("percentage") is not None else ""
-        return f"{value}{unit}"
-    return "N/A" if item is None else str(item)
+    item = metrics.get(key, {})
+    if item.get("percentage") is not None:
+        return f"{item['numerator']}/{item['denominator']} ({item['percentage']:.2f}%)"
+    if item.get("value") is None:
+        return str(item.get("display", "N/A"))
+    return str(item["value"])
 
 
 def _flatten_metrics(metrics: dict[str, Any], variant: str) -> list[dict[str, Any]]:
@@ -200,6 +199,7 @@ def build_report(results: list[dict[str, Any]], labels: dict[str, Any]) -> dict[
             raise ValueError(f"Label manquant pour le scénario {scenario}")
         if row["prompt_variant"] not in {"P1", "P2"}:
             raise ValueError(f"Variante inconnue pour le scénario {scenario}")
+        row["expected_diagnosis"] = label.get("expected_diagnosis", label["category"])
         row.update(evaluate_record(row, label))
         evaluated.append(row)
     results = evaluated
@@ -238,7 +238,9 @@ def build_report(results: list[dict[str, Any]], labels: dict[str, Any]) -> dict[
             {"run_id": row.get("run_id"), "scenario_id": row.get("scenario_id"),
              "prompt_variant": row.get("prompt_variant"),
              "diagnosis": row.get("diagnosis"),
+             "expected_diagnosis": row["expected_diagnosis"],
              "technical_status": row.get("technical_status"),
+             "missing_information": row.get("missing_information"),
              "attempt": row.get("attempt"),
              "verdict": row.get("verdict", row.get("evaluation_verdict", "not_evaluated"))}
             for row in results
@@ -272,32 +274,37 @@ def export_report(report: dict[str, Any], output_dir: str | Path) -> tuple[Path,
         writer.writeheader()
         writer.writerows(rows)
 
+    campaign = report["campaign"]
+    variants = report["metrics_by_prompt"]
     lines = [
         "# Rapport de campagne TestRepair AI", "",
         f"- Généré le (UTC) : {report.get('generated_at_utc', 'N/A')}",
-        f"- Exécutions analysées : {report.get('campaign', {}).get('total_runs', 0)}",
-        f"- Répartition : `{json.dumps(report.get('campaign', {}).get('runs_by_prompt', {}), ensure_ascii=False)}`",
-        "", "## Comparaison des prompts", "",
-        "| Indicateur | P1 | P2 |", "|---|---:|---:|",
+        f"- {campaign['total_runs']} exécutions analysées pour {len(campaign['scenario_ids'])} scénarios",
+        f"- Exécutions par variante : `{json.dumps(campaign['runs_by_prompt'], ensure_ascii=False)}`",
+        "", "## Mesures par variante", "",
     ]
-    metric_keys = []
-    for variant in ("P1", "P2"):
-        for key in report.get("metrics_by_prompt", {}).get(variant, {}):
-            if key not in metric_keys:
-                metric_keys.append(key)
+    if "P2" not in variants:
+        lines.extend(["Cette sélection ne contient aucune exécution P2.", ""])
+    lines.extend(["| Indicateur | P1 | P2 |", "|---|---:|---:|"])
+    metric_keys = dict.fromkeys(key for metrics in variants.values() for key in metrics)
     for key in metric_keys:
-        p1 = _metric_value(report.get("metrics_by_prompt", {}).get("P1", {}), key)
-        p2 = _metric_value(report.get("metrics_by_prompt", {}).get("P2", {}), key)
+        p1 = _metric_value(variants.get("P1", {}), key)
+        p2 = _metric_value(variants.get("P2", {}), key)
         lines.append(f"| {key} | {p1} | {p2} |")
+    lines.extend(["", "## Dénominateurs du protocole", ""])
+    for variant, metrics in variants.items():
+        for key, metric in metrics.items():
+            if key.startswith(("M1_", "M2_", "M3_", "M4_")):
+                lines.append(f"- {variant} · {key[:2]}. {metric['explanation']}")
     lines += [
         "", "## Résultats par scénario", "",
-        "| Variante | Scénario | Diagnostic | Statut | Verdict |",
-        "|---|---|---|---|---|",
+        "| Variante | Scénario | Diagnostic | Attendu | Statut technique | Verdict |",
+        "|---|---|---|---|---|---|",
     ]
     for row in sorted(report["verdicts"], key=lambda row: (row["prompt_variant"], row["scenario_id"])):
         diagnosis = row["diagnosis"] or "—"
         lines.append(
-            f'| {row["prompt_variant"]} | {row["scenario_id"]} | {diagnosis} | '
+            f'| {row["prompt_variant"]} | {row["scenario_id"]} | {diagnosis} | {row["expected_diagnosis"]} | '
             f'{row["technical_status"]} | {row["verdict"]} |'
         )
     lines += [

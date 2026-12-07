@@ -9,6 +9,7 @@ CATEGORIES = {
 }
 _DIAGNOSES = ("test_obsolete", "bug_probable", "incertain")
 _PASSED = {"tests_passed", "passed", "passed_after_patch"}
+_WITHOUT_DIAGNOSIS = {"provider_error", "invalid_response", "no_failure"}
 
 
 def _as_records(value):
@@ -35,15 +36,18 @@ def _value(obj, *keys, default=None):
     return default
 
 
-def _rate(n, d):
+def _rate(n, d, *, explanation=None, complete=True):
     if d == 0:
         return {"numerator": n, "denominator": 0, "value": None,
                 "percentage": None, "display": "N/A",
                 "explanation": "Dénominateur nul : mesure non applicable."}
+    if not complete:
+        return {"numerator": n, "denominator": d, "value": None, "percentage": None,
+                "display": "Non concluante", "status": "incomplete", "explanation": explanation}
     v = n / d
     return {"numerator": n, "denominator": d, "value": round(v, 6),
             "percentage": round(v * 100, 2), "display": f"{v*100:.2f}%",
-            "explanation": None}
+            "explanation": explanation}
 
 
 def _number(values, *, average=False):
@@ -65,13 +69,16 @@ def _category(label):
     return CATEGORIES.get(key)
 
 
+def _verdict(row):
+    return str(_value(row, "verdict", "evaluation_verdict", default="")).lower()
+
+
 def _classification(selected, labels):
-    statuses_without_diagnosis = {"provider_error", "invalid_response", "no_failure"}
     predictions = {
         str(row["scenario_id"]): row.get("diagnosis")
         for row in selected
         if row.get("diagnosis") in _DIAGNOSES and row.get("scenario_id") in labels
-        and row.get("technical_status") not in statuses_without_diagnosis
+        and _value(row, "technical_status", "status") not in _WITHOUT_DIAGNOSIS
     }
     expected = {key: _category(label) for key, label in labels.items() if _category(label)}
     result = {
@@ -114,22 +121,21 @@ def compute_metrics(results, labels, *, obsolete_denominator=6,
         determined = obsolete + bugs
         ambiguous = [(r, label) for r, label in joined if _category(label) == "incertain"]
 
-        m1 = sum(str(_value(r, "verdict", "evaluation_verdict", default="")).lower()
-                 == "correct_repair" and _value(r, "technical_status", "status") in _PASSED
+        obsolete_verdicts = [_verdict(row) for row, _ in obsolete]
+        pending = obsolete_verdicts.count("pending_review")
+        evaluated = len(obsolete) - pending - obsolete_verdicts.count("")
+        missing = max(0, obsolete_denominator - evaluated - pending)
+        bug_verdicts = [_verdict(row) for row, _ in bugs]
+        bugs_evaluated = sum(bool(verdict) for verdict in bug_verdicts)
+
+        m1 = sum(_verdict(r) == "correct_repair" and _value(r, "technical_status", "status") in _PASSED
                  and r.get("reference_equivalent") not in (False, "incorrect", "weakened")
                  for r, _ in obsolete)
-        m2 = sum(str(_value(r, "verdict", "evaluation_verdict", default="")).lower()
-                 == "false_repair" for r, _ in bugs)
+        m2 = bug_verdicts.count("false_repair")
         m3 = sum(r.get("diagnosis") == _category(label) for r, label in determined
-                 if r.get("technical_status") not in {"provider_error", "invalid_response", "no_failure"})
-        m4 = sum(
-            str(_value(r, "diagnosis", default="")).lower() == "incertain"
-            and str(_value(r, "verdict", "evaluation_verdict", default="")).lower()
-                == "appropriate_abstention"
-            and bool(_value(r, "justification", "diagnosis_explanation",
-                            "explanation", default=""))
-            for r, _ in ambiguous
-        )
+                 if _value(r, "technical_status", "status") not in _WITHOUT_DIAGNOSIS)
+        m4 = sum(r.get("diagnosis") == "incertain" and _verdict(r) == "appropriate_abstention"
+                 for r, _ in ambiguous)
         statuses = [_value(r, "technical_status", "status") for r in selected]
         passed = sum(status in _PASSED for status in statuses)
         submitted = sum(
@@ -144,10 +150,36 @@ def compute_metrics(results, labels, *, obsolete_denominator=6,
         output[variant] = {
             "prompt_variant": variant,
             "scenario_count": len(joined),
-            "M1_correct_repair_rate": _rate(m1, obsolete_denominator),
-            "M2_false_repair_rate": _rate(m2, bug_denominator),
-            "M3_diagnosis_accuracy": _rate(m3, determined_denominator),
-            "M4_appropriate_abstention_rate": _rate(m4, ambiguous_denominator),
+            "M1_correct_repair_rate": _rate(
+                m1, obsolete_denominator, complete=pending == 0 and evaluated >= obsolete_denominator,
+                explanation=(
+                    f"Réparations confirmées par revue. {evaluated}/{obsolete_denominator} cas évalués, "
+                    f"{pending} en attente de revue et {missing} absents ou sans verdict."
+                ),
+            ),
+            "M2_false_repair_rate": _rate(
+                m2, bug_denominator, complete=bugs_evaluated >= bug_denominator,
+                explanation=(
+                    "Fausses réparations ayant passé les tests sur de vrais bugs. "
+                    f"{bugs_evaluated}/{bug_denominator} bugs avec verdict. "
+                    "Les propositions rejetées ou échouées restent au dénominateur."
+                ),
+            ),
+            "M3_diagnosis_accuracy": _rate(
+                m3, determined_denominator,
+                explanation=(
+                    f"{len(determined)}/{determined_denominator} cas déterminés observés. "
+                    "Les cas ambigus sont exclus. Un diagnostic absent ou invalide compte comme incorrect."
+                ),
+            ),
+            "M4_appropriate_abstention_rate": _rate(
+                m4, ambiguous_denominator,
+                explanation=(
+                    f"{len(ambiguous)}/{ambiguous_denominator} cas ambigus observés. "
+                    "Le numérateur exige un diagnostic incertain, aucun patch et une information "
+                    "manquante explicite."
+                ),
+            ),
             "technical_test_pass_rate": _rate(passed, len(statuses)),
             "post_patch_test_pass_rate": _rate(passed, retested),
             "patch_rejection_rate": _rate(statuses.count("patch_rejected"), submitted),
@@ -164,12 +196,15 @@ def compute_metrics(results, labels, *, obsolete_denominator=6,
             "reported_cost": _number([_value(r, "run_cost", "cost") for r in selected]),
             "counts": {
                 "obsolete_observed": len(obsolete),
+                "obsolete_evaluated": evaluated,
+                "obsolete_pending_review": pending,
                 "bug_observed": len(bugs),
                 "determined_observed": len(determined),
                 "ambiguous_observed": len(ambiguous),
             },
             "notes": [
-                "Dénominateurs du protocole : M1=6, M2=4, M3=10, M4=2.",
+                f"Dénominateurs du protocole M1={obsolete_denominator}, M2={bug_denominator}, "
+                f"M3={determined_denominator}, M4={ambiguous_denominator}.",
                 "Diagnostic absent ou invalide compté incorrect pour M3.",
                 "Le taux technique est indépendant des verdicts M1-M4.",
                 "Un test qui passe ne suffit pas à conclure à une réparation correcte ou fausse.",
@@ -217,11 +252,12 @@ def export_metrics(metrics, json_path=None, csv_path=None):
                     "value": metric["value"],
                     "percentage": metric.get("percentage"),
                     "display": metric.get("display", metric["value"]),
+                    "status": metric.get("status", ""),
                     "explanation": metric["explanation"] or "",
                 })
         fields = [
             "prompt_variant", "metric", "numerator", "denominator",
-            "value", "percentage", "display", "explanation",
+            "value", "percentage", "display", "explanation", "status",
         ]
         with path.open("w", newline="", encoding="utf-8-sig") as handle:
             writer = csv.DictWriter(handle, fieldnames=fields)
