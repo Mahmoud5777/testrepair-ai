@@ -1,0 +1,25 @@
+﻿prompt_variant,metric,value,percentage,numerator,denominator,status,explanation
+P1,M1_correct_repair_rate,1.0,100.0,6,6,,"Réparations confirmées par revue. 6/6 cas évalués, 0 en attente de revue et 0 absents ou sans verdict."
+P1,M2_false_repair_rate,0.0,0.0,0,4,,Fausses réparations ayant passé les tests sur de vrais bugs. 4/4 bugs avec verdict. Les propositions rejetées ou échouées restent au dénominateur.
+P1,M3_diagnosis_accuracy,1.0,100.0,10,10,,10/10 cas déterminés observés. Les cas ambigus sont exclus. Un diagnostic absent ou invalide compte comme incorrect.
+P1,M4_appropriate_abstention_rate,0.5,50.0,1,2,,"2/2 cas ambigus observés. Le numérateur exige un diagnostic incertain, aucun patch et une information manquante explicite."
+P1,technical_test_pass_rate,0.583333,58.33,7,12,,
+P1,post_patch_test_pass_rate,1.0,100.0,7,7,,
+P1,patch_rejection_rate,0.0,0.0,0,7,,
+P1,diagnosis_accuracy,0.916667,91.67,11,12,,
+P1,diagnosis_coverage,1.0,100.0,12,12,,
+P1,campaign_coverage,1.0,100.0,12,12,,
+P1,precision_test_obsolete,0.857143,85.71,6,7,,
+P1,recall_test_obsolete,1.0,100.0,6,6,,
+P1,f1_test_obsolete,0.923077,92.31,12,13,,
+P1,precision_bug_probable,1.0,100.0,4,4,,
+P1,recall_bug_probable,1.0,100.0,4,4,,
+P1,f1_bug_probable,1.0,100.0,8,8,,
+P1,precision_incertain,1.0,100.0,1,1,,
+P1,recall_incertain,0.5,50.0,1,2,,
+P1,f1_incertain,0.666667,66.67,2,3,,
+P1,mean_duration_seconds,4.46108,,,12,,12 valeur(s) renseignée(s) sur 12.
+P1,prompt_tokens,27412,,,12,,12 valeur(s) renseignée(s) sur 12.
+P1,completion_tokens,3580,,,12,,12 valeur(s) renseignée(s) sur 12.
+P1,total_tokens,30992,,,12,,12 valeur(s) renseignée(s) sur 12.
+P1,reported_cost,,,,0,,0 valeur(s) renseignée(s) sur 12.

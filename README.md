@@ -52,8 +52,10 @@ Le script de campagne cible `https://api.groq.com/openai/v1` et `openai/gpt-oss-
 .\02-revue-patches\Generate-Report.ps1
 ```
 
-Le dossier de campagne conserve une sélection explicite des résultats, les diagnostics fournisseur, les réponses expurgées disponibles, `proposal.diff`, `applied.diff` et les sorties de pytest. Les cas terminés sont repris depuis cette sélection. Les résultats de validation de la version détaillent la campagne réelle qui reste à exécuter et les preuves Groq historiques disponibles. [Campagne](01-campagne-ia/README.md) · [Revue des patches](02-revue-patches/README.md) · [Préparation Git et ZIP](03-cloture-github/README.md)
+Le dossier de campagne conserve une sélection explicite des résultats, les diagnostics fournisseur, les réponses expurgées disponibles, `proposal.diff`, `applied.diff` et les sorties de pytest. Les cas terminés sont repris depuis cette sélection. [Campagne](01-campagne-ia/README.md) · [Revue des patches](02-revue-patches/README.md) · [Préparation Git et ZIP](03-cloture-github/README.md)
 
 ## Résultats
 
-La validation hors ligne couvre les douze scénarios. Pour chaque prompt, les six tests obsolètes sont réparés dans la démonstration, les quatre défauts donnent un diagnostic sans patch et les deux cas ambigus donnent une abstention. Le relevé Groq historique sélectionne 12 exécutions par variante. P1 compte deux réparations validées, deux patches rejetés et huit erreurs fournisseur. P2 compte une réparation validée et onze erreurs fournisseur. [Rapport de validation](docs/validation-v1.md) · [Campagne Groq historique](reports/ai/campaign_report.md)
+La validation hors ligne couvre les douze scénarios. Pour chaque prompt, les six tests obsolètes sont réparés dans la démonstration, les quatre défauts donnent un diagnostic sans patch et les deux cas ambigus donnent une abstention. [Rapport de validation antérieur](docs/validation-v1.md)
+
+L’évaluation finale P1 reprend douze exécutions Groq archivées et confirme six réparations par revue et rejeu. Elle décrit les deux cas ambigus et les limites de la comparaison avec P2. [Synthèse finale P1](results/ai/final-release-20261207/p1-synthesis.md) · [Campagne Groq historique](reports/ai/campaign_report.md)
