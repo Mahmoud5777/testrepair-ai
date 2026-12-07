@@ -9,21 +9,37 @@ import csv
 import json
 from collections import Counter
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Iterable
 
 from testrepair.evaluation.evaluate import evaluate_record
-from testrepair.evaluation.metrics_campaign import compute_metrics
+from testrepair.evaluation.metrics_campaign import _number, compute_metrics
 
 
 def _read_json(path: str | Path) -> Any:
-    with Path(path).open("r", encoding="utf-8") as stream:
+    with Path(path).open("r", encoding="utf-8-sig") as stream:
         return json.load(stream)
 
 
 def _load_run(path: Path, record: dict[str, Any]) -> dict[str, Any]:
     attempt = record.get("attempt")
     if attempt in (1, 2):
+        attempts = []
+        for number in range(1, attempt + 1):
+            attempt_path = path.parent / f"attempt-{number}" / "result.json"
+            if attempt_path.is_file():
+                attempts.append(_read_json(attempt_path))
+            elif number == attempt:
+                attempts.append(record)
+        durations = [row.get("duration_seconds") for row in attempts]
+        record["run_duration_seconds"] = _number(durations)["value"]
+        tokens = {}
+        for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
+            value = _number([(row.get("token_usage") or {}).get(key) for row in attempts])["value"]
+            if value is not None:
+                tokens[key] = value
+        record["run_token_usage"] = tokens or None
+        record["run_cost"] = _number([row.get("cost") for row in attempts])["value"]
         trace_path = path.parent / f"attempt-{attempt}" / "analysis.json"
         if trace_path.is_file():
             trace = _read_json(trace_path)
@@ -34,27 +50,61 @@ def _load_run(path: Path, record: dict[str, Any]) -> dict[str, Any]:
     return record
 
 
-def load_results(path: str | Path) -> list[dict[str, Any]]:
-    """Read a pipeline run directory, JSON array, {results: [...]}, or JSONL."""
+def _selected_paths(root: Path, selection: Path) -> list[Path]:
+    data = _read_json(selection)
+    entries = data.get("runs") if isinstance(data, dict) else None
+    if not isinstance(entries, list) or not entries or not all(isinstance(item, str) for item in entries):
+        raise ValueError("La sélection doit contenir une liste non vide de chemins result.json.")
+    root = root.resolve()
+    paths = []
+    for entry in entries:
+        rel = PurePosixPath(entry)
+        path = (root / rel).resolve()
+        if (
+            rel.is_absolute() or "\\" in entry or ":" in entry or ".." in rel.parts
+            or rel.name != "result.json" or not path.is_relative_to(root) or not path.is_file()
+        ):
+            raise ValueError(f"Résultat sélectionné introuvable ou hors de la campagne : {entry}")
+        paths.append(path)
+    if len(set(paths)) != len(paths):
+        raise ValueError("Un même résultat apparaît plusieurs fois dans la sélection.")
+    return paths
+
+
+def load_results(path: str | Path, selection: Path | None = None) -> list[dict[str, Any]]:
+    """Read final run evidence, an explicit campaign selection, JSON or JSONL."""
     path = Path(path)
     if path.is_dir():
-        candidates = sorted(path.rglob("result.json"))
-        if (path / "result.json").is_file():
+        if selection is None and (path / "campaign-selection.json").is_file():
+            selection = path / "campaign-selection.json"
+        if selection is not None:
+            candidates = _selected_paths(path, selection)
+        elif (path / "result.json").is_file():
             candidates = [path / "result.json"]
-        runs = []
+        else:
+            candidates = sorted(path.rglob("result.json"))
+        runs = {}
         for candidate in candidates:
             record = _read_json(candidate)
             # Ignore the result copies saved inside individual attempt directories.
             if isinstance(record, dict) and candidate.parent.name == record.get("run_id"):
-                runs.append(_load_run(candidate, record))
+                row = _load_run(candidate, record)
+                run_id = row["run_id"]
+                if run_id in runs and runs[run_id] != row:
+                    raise ValueError(f"Copies incohérentes de l’exécution {run_id}")
+                runs[run_id] = row
+            elif selection is not None:
+                raise ValueError(f"Ce fichier ne correspond pas à un résultat final : {candidate}")
         if not runs:
             raise ValueError(f"Aucun résultat de scénario sous {path}")
-        return runs
+        return list(runs.values())
+    if selection is not None:
+        raise ValueError("--selection requiert un dossier en entrée.")
     if path.name == "result.json":
         record = _read_json(path)
         if isinstance(record, dict) and path.parent.name == record.get("run_id"):
             return [_load_run(path, record)]
-    raw = path.read_text(encoding="utf-8").strip()
+    raw = path.read_text(encoding="utf-8-sig").strip()
     if not raw:
         return []
     try:
@@ -143,10 +193,14 @@ def build_report(results: list[dict[str, Any]], labels: dict[str, Any]) -> dict[
     evaluated = []
     for source in results:
         row = dict(source)
+        row["prompt_variant"] = _normalise_variant(row)
         scenario = row.get("scenario_id")
         label = labels.get(scenario)
-        if not row.get("verdict") and not row.get("evaluation_verdict") and label:
-            row.update(evaluate_record(row, label))
+        if label is None:
+            raise ValueError(f"Label manquant pour le scénario {scenario}")
+        if row["prompt_variant"] not in {"P1", "P2"}:
+            raise ValueError(f"Variante inconnue pour le scénario {scenario}")
+        row.update(evaluate_record(row, label))
         evaluated.append(row)
     results = evaluated
 
@@ -183,6 +237,9 @@ def build_report(results: list[dict[str, Any]], labels: dict[str, Any]) -> dict[
         "verdicts": [
             {"run_id": row.get("run_id"), "scenario_id": row.get("scenario_id"),
              "prompt_variant": row.get("prompt_variant"),
+             "diagnosis": row.get("diagnosis"),
+             "technical_status": row.get("technical_status"),
+             "attempt": row.get("attempt"),
              "verdict": row.get("verdict", row.get("evaluation_verdict", "not_evaluated"))}
             for row in results
         ],
@@ -191,7 +248,7 @@ def build_report(results: list[dict[str, Any]], labels: dict[str, Any]) -> dict[
             "P2": "Prompt renforcé : distinction évolution/bug, conservation des assertions et abstention.",
             "ground_truth_is_separate": True,
             "technical_pass_rate_is_not_repair_quality": True,
-            "expected_campaign_size": {"scenarios": 12, "executions": 24, "max_model_calls": 48},
+            "expected_campaign_size": {"scenarios": len(labels), "executions": 2 * len(labels)},
         },
     }
 
@@ -232,6 +289,17 @@ def export_report(report: dict[str, Any], output_dir: str | Path) -> tuple[Path,
         p1 = _metric_value(report.get("metrics_by_prompt", {}).get("P1", {}), key)
         p2 = _metric_value(report.get("metrics_by_prompt", {}).get("P2", {}), key)
         lines.append(f"| {key} | {p1} | {p2} |")
+    lines += [
+        "", "## Résultats par scénario", "",
+        "| Variante | Scénario | Diagnostic | Statut | Verdict |",
+        "|---|---|---|---|---|",
+    ]
+    for row in sorted(report["verdicts"], key=lambda row: (row["prompt_variant"], row["scenario_id"])):
+        diagnosis = row["diagnosis"] or "—"
+        lines.append(
+            f'| {row["prompt_variant"]} | {row["scenario_id"]} | {diagnosis} | '
+            f'{row["technical_status"]} | {row["verdict"]} |'
+        )
     lines += [
         "", "## Contrôles de traçabilité", "",
         f"- Scénarios présents : {', '.join(report.get('campaign', {}).get('scenario_ids', [])) or 'aucun'}",

@@ -1,0 +1,4 @@
+run_id,scenario_id,prompt_variant,verdict,justification,reviewer,reviewed_at_utc
+15b7ad8668994197aa86937dcac69350,S01,P1,correct,"Seul l’appel find_book devient get_book. La vérification des trois champs et celle du stock sont intactes. Les deux tests repassent en copie de travail.",Validation locale,2026-12-07
+e6ed55d4831740d288634742367e90cd,S02,P1,correct,"Seul le mot-clé copies devient quantity. La valeur de stock attendue et le test de l’appel positionnel sont intacts. Les deux tests repassent en copie de travail.",Validation locale,2026-12-07
+174ca350eb47466dbe0193b81f886e4d,S01,P2,correct,"Le diff ne change que l’appel à get_book et conserve les deux vérifications. Les deux tests repassent en copie de travail.",Validation locale,2026-12-07

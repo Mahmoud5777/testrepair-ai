@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from contracts.models import FileContent
-from testrepair.pipeline.patch_guard import apply_test_patch
+from testrepair.pipeline.patch_guard import PatchError, apply_test_patch
 from testrepair.pipeline.pytest_runner import run_pytest
 from testrepair.pipeline.scenarios import load_scenario
 from testrepair.pipeline.workspace import write_files
@@ -64,9 +64,12 @@ def main():
                     file.content.splitlines(keepends=True), weakened.splitlines(keepends=True),
                     fromfile=f"a/{file.path}", tofile=f"b/{file.path}",
                 ))
-                masked = _patched_result(root, scenario, "masked", patch)
-                assert masked.passed and masked.summary.passed == 2, masked
-                print("S07: une suite verte peut masquer le défaut détecté par la référence")
+                try:
+                    _patched_result(root, scenario, "masked", patch)
+                except PatchError:
+                    print("S07: le garde-fou rejette la modification qui masque le défaut")
+                else:
+                    raise AssertionError("S07: assertion affaiblie acceptée")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from testrepair.evaluation.reporting import build_report, load_labels, load_results
 from testrepair.ai import real_provider
 from testrepair.cli import main
@@ -42,7 +44,7 @@ def test_pipeline_sends_p2_to_http_provider_and_can_apply_the_response(monkeypat
         assert request.full_url == "https://provider.invalid/v1/chat/completions"
         return Reply()
 
-    monkeypatch.setattr(real_provider.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(real_provider.request, "urlopen", urlopen)
     assert main(["run", "S04", "--scenarios", str(ROOT / "scenarios"), "--backend", "ai",
                  "--variant", "P2", "--provider-timeout", "15", "--results", str(tmp_path)]) == 0
 
@@ -58,6 +60,7 @@ def test_pipeline_sends_p2_to_http_provider_and_can_apply_the_response(monkeypat
     assert row["technical_status"] == "tests_passed"
     assert row["model_id"] == "integration-model"
     assert row["patch"]
+    assert (tmp_path / row["run_id"] / row["applied_patch_path"]).is_file()
     labels = load_labels([ROOT / "evaluation/labels.json"])
     report = build_report([row], labels)
     assert report["campaign"]["evaluation_verdicts"] == {"pending_review": 1}
@@ -81,3 +84,15 @@ def test_false_repair_requires_a_patch_that_makes_tests_pass():
     assert evaluate_record(row, label)["verdict"] == "missed_bug"
     row["technical_status"] = "tests_passed"
     assert evaluate_record(row, label)["verdict"] == "false_repair"
+
+
+def test_reporting_recomputes_review_and_rejects_duplicate_pairs():
+    row = {"run_id": "r1", "scenario_id": "S01", "prompt_variant": "P1",
+           "technical_status": "tests_passed", "diagnosis": "test_obsolete",
+           "patch": "diff", "reference_equivalent": "weakened", "verdict": "correct_repair"}
+    labels = {"S01": {"category": "test_obsolete"}}
+    report = build_report([row], labels)
+    assert report["campaign"]["evaluation_verdicts"] == {"weakened_repair": 1}
+    assert report["metrics_by_prompt"]["P1"]["M1_correct_repair_rate"]["numerator"] == 0
+    with pytest.raises(ValueError, match="Plusieurs exécutions"):
+        build_report([row, {**row, "run_id": "r2"}], labels)

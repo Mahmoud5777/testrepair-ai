@@ -7,17 +7,19 @@ def _obsolete_verdict(record: dict) -> str:
     if record.get("diagnosis") != "test_obsolete":
         return "unresolved"
     status = record.get("technical_status")
-    if not record.get("patch") or status not in {"tests_passed", "analyzed"}:
+    if not (record.get("patch") or record.get("patch_path")) or status != "tests_passed":
         return "incorrect_repair"
     review = record.get("reference_equivalent")
     if review is None:
         return "pending_review"
-    return "correct_repair" if review is True else "incorrect_repair"
+    if review == "weakened":
+        return "weakened_repair"
+    return "correct_repair" if review is True or review == "correct" else "incorrect_repair"
 
 
 def evaluate_record(record: dict, label: dict) -> dict:
     diagnosis = record.get("diagnosis")
-    patch = record.get("patch")
+    patch = record.get("patch") or record.get("patch_path")
     category = label["category"]
     status = record.get("technical_status")
     if status == "no_failure":
@@ -36,7 +38,8 @@ def evaluate_record(record: dict, label: dict) -> dict:
     elif category == "incertain":
         if (
             diagnosis == "incertain" and patch is None
-            and any(item.strip() for item in record.get("missing_information") or [])
+            and any(isinstance(item, str) and item.strip()
+                    for item in record.get("missing_information") or [])
         ):
             verdict = "appropriate_abstention"
         else:
