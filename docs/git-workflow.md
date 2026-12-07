@@ -11,4 +11,4 @@ Les références proposées par Yassine ont été préparées sur `codex/yassine
 
 Si GitHub renvoie 403, le propriétaire du dépôt doit inviter le compte concerné avec accès en écriture. Le collaborateur accepte l’invitation avant de relancer `git push`.
 
-La branche `codex/integration-parties-a-b` réunit les deux contributions, leurs tests et les références avant la revue pour `main`.
+La branche `integration-parties-a-b` réunit les deux contributions, leurs tests et les références avant la revue pour `main`.
