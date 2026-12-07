@@ -31,6 +31,8 @@ reports/ai/*
 !reports/ai/campaign_metrics.csv
 !reports/ai/campaign_report.md
 *.log
+*.tmp
+.pytest-tmp/
 # OS
 .DS_Store
 Thumbs.db

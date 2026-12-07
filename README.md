@@ -1,54 +1,59 @@
 # TestRepair AI
 
-TestRepair AI analyse les tests qui échouent après une évolution du code. Le pipeline exécute pytest, construit le diff Git et demande un diagnostic au service IA. Il contrôle les propositions de correction des tests et journalise leur réexécution. L’évaluation utilise les résultats et des références indépendantes.
+TestRepair AI analyse les échecs de tests provoqués par une évolution logicielle. Il détermine si le test est obsolète (`test_obsolete`), si le produit présente un défaut probable (`bug_probable`) ou si les informations disponibles laissent le cas ouvert (`incertain`). Un diagnostic de test obsolète peut conduire à un diff limité aux tests existants et à une nouvelle exécution de pytest.
 
-## Installer et vérifier
+## Architecture
 
-Depuis la racine du dépôt, avec Python 3.11 ou plus récent et Git.
+| Composant | Responsabilité |
+|---|---|
+| `scenarios/S01` à `S12` | Exigences, versions initiale et cible, anciens tests et manifeste des fichiers modifiables |
+| `src/testrepair/pipeline` | Copies de travail, diff Git des sources, pytest, contrôle et application du diff de test, preuves par tentative |
+| `src/testrepair/ai` | Prompts P1 et P2, contrat JSON, mode simulé et API Chat Completions compatible OpenAI |
+| `contracts` | Schémas JSON et objets échangés entre pipeline, analyse et rapports |
+| `evaluation` et `handoff/partie-a` | Labels, références indépendantes, diffs de référence et protocole de comparaison |
+
+P1 fournit le contexte et les règles de décision. P2 ajoute une vérification des preuves, des assertions et de l’abstention. Les deux variantes reçoivent les exigences, le diff source et les sorties de pytest. Les labels et les références interviennent lors de l’évaluation. [Architecture détaillée](docs/architecture.md) · [Protocole](docs/evaluation-protocol.md)
+
+## Installation et validation sous PowerShell
+
+Python 3.11 ou supérieur et Git sont requis. Depuis la racine du dépôt :
 
 ```powershell
 python -m venv .venv
-.venv/Scripts/python.exe -m pip install -r requirements.lock
-.venv/Scripts/python.exe -m pip install --no-build-isolation --no-deps -e .
-.venv/Scripts/python.exe -m pytest -q
-.venv/Scripts/testrepair.exe verify
+$python = ".\.venv\Scripts\python.exe"
+& $python -m pip install -r requirements.txt
+& $python -m pip install --no-build-isolation --no-deps -e .
+& $python -m pytest -q
+& $python -m testrepair.cli verify
+& $python handoff/partie-a/verify.py
 ```
 
-`verify` confirme que les anciens tests des 12 scénarios passent sur la version initiale et échouent sur la version cible.
+L’installation fournit aussi la commande `testrepair`. Pour vérifier un seul scénario, utiliser `testrepair verify S04`. Les commandes Linux et macOS sont documentées dans le guide. [Installation](docs/installation.md) · [Contrats](contracts/README.md)
 
-## Utiliser la commande
-
-La commande `testrepair` s’installe avec le paquet. Elle utilise Git et pytest pour analyser les scénarios fournis dans le dépôt. Après installation, utiliser `--scenarios` pour indiquer le dossier de scénarios lorsque la commande est lancée ailleurs. Chaque scénario décrit les versions avant et après, les tests et les exigences.
-
-- `verify` vérifie que les anciens tests passent sur la version initiale et échouent sur la version modifiée.
-- `run` exécute un scénario et `run-all` enchaîne tout le corpus.
-- `report` compare les résultats P1 et P2 et exporte une synthèse en JSON, CSV et Markdown.
-
-[Organisation des scénarios](docs/scenarios.md) · [Installation et utilisation hors du dépôt](docs/installation.md)
-
-## Démonstration hors ligne
+## Démonstration locale
 
 ```powershell
-.venv/Scripts/testrepair.exe run-all --variant P1 --results results/demo/P1
-.venv/Scripts/testrepair.exe run-all --variant P2 --results results/demo/P2
-.venv/Scripts/testrepair.exe report --results results/demo --labels evaluation/labels.json --output reports/demo
+testrepair run S04 --variant P1 --results results/demo-s04
+testrepair run-all --variant P1 --results results/demo-v1/P1 --max-attempts 1
+testrepair run-all --variant P2 --results results/demo-v1/P2 --max-attempts 1
+testrepair report --results results/demo-v1 --labels evaluation/labels.json --output reports/demo-v1
 ```
 
-Le fournisseur simulé utilise des réponses programmées et passe par les prompts et le parseur du service IA. Il permet de vérifier le pipeline et le rapport des 24 exécutions. Les réparations passent d’abord par le statut `pending_review` dans le rapport. Consulter le [protocole de campagne et de revue](docs/experimentation-b8.md) pour évaluer ces réparations. Les résultats simulés servent à la démonstration technique.
+Utiliser un dossier neuf pour chaque démonstration complète. Le mode simulé fournit des réponses déterministes. `verify` exerce les anciens tests sur les deux instantanés. `run` exerce le parcours complet, y compris le garde-fou et la réexécution effective de pytest après application.
 
-## Campagne avec un modèle
+## Campagne Groq
 
-Configurer `TESTREPAIR_API_KEY` dans l’environnement. Le fournisseur est compatible avec l’API Chat Completions. `TESTREPAIR_MODEL` définit le modèle par défaut, et `TESTREPAIR_BASE_URL` permet de préciser une autre URL de fournisseur.
+Le script de campagne cible `https://api.groq.com/openai/v1` et `openai/gpt-oss-20b`. Charger `GROQ_API_KEY` dans l’environnement du processus avant l’exécution, via votre mécanisme habituel de gestion des secrets. `TESTREPAIR_API_KEY` permet aussi de fournir l’identifiant explicitement au client compatible.
 
 ```powershell
-.venv/Scripts/testrepair.exe run S01 --backend ai --variant P1 --results results/ai-check
-.venv/Scripts/testrepair.exe run-all --backend ai --variant P1 --results results/ai/P1
-.venv/Scripts/testrepair.exe run-all --backend ai --variant P2 --results results/ai/P2
-.venv/Scripts/testrepair.exe report --results results/ai --labels evaluation/labels.json --output reports/ai
+.\01-campagne-ia\Run-Campaign.ps1 -Plan
+.\01-campagne-ia\Run-Campaign.ps1 -Scenario S04 -Variant P1,P2
+.\01-campagne-ia\Run-Campaign.ps1
+.\02-revue-patches\Generate-Report.ps1
 ```
 
-Utiliser un dossier de résultats neuf pour chaque campagne. [Installation et lecture des traces](docs/installation.md) · [Architecture](docs/architecture.md) · [Contrat d’intégration](contracts/README.md) · [Références de la partie A](handoff/partie-a/README.md)
+Le dossier de campagne conserve une sélection explicite des résultats, les diagnostics fournisseur, les réponses expurgées disponibles, `proposal.diff`, `applied.diff` et les sorties de pytest. Les cas terminés sont repris depuis cette sélection. Les résultats de validation de la version détaillent la campagne réelle qui reste à exécuter et les preuves Groq historiques disponibles. [Campagne](01-campagne-ia/README.md) · [Revue des patches](02-revue-patches/README.md) · [Préparation Git et ZIP](03-cloture-github/README.md)
 
-## Plan de finalisation
+## Résultats
 
-[Plan final de stabilisation et de remise](docs/plan-final.md)
+La validation hors ligne couvre les douze scénarios. Pour chaque prompt, les six tests obsolètes sont réparés dans la démonstration, les quatre défauts donnent un diagnostic sans patch et les deux cas ambigus donnent une abstention. Le relevé Groq historique sélectionne 12 exécutions par variante. P1 compte deux réparations validées, deux patches rejetés et huit erreurs fournisseur. P2 compte une réparation validée et onze erreurs fournisseur. [Rapport de validation](docs/validation-v1.md) · [Campagne Groq historique](reports/ai/campaign_report.md)

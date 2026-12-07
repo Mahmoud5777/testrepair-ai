@@ -1,0 +1,630 @@
+{
+  "schema_version": "1.0",
+  "generated_at_utc": "2026-12-07T20:03:19.226993+00:00",
+  "campaign": {
+    "total_runs": 24,
+    "runs_by_prompt": {
+      "P1": 12,
+      "P2": 12
+    },
+    "diagnoses": {
+      "test_obsolete": 5,
+      "None": 19
+    },
+    "technical_statuses": {
+      "tests_passed": 3,
+      "provider_error": 19,
+      "patch_rejected": 2
+    },
+    "evaluation_verdicts": {
+      "correct_repair": 3,
+      "technical_failure": 19,
+      "incorrect_repair": 2
+    },
+    "attempts": {
+      "1": 24
+    },
+    "scenario_ids": [
+      "S01",
+      "S02",
+      "S03",
+      "S04",
+      "S05",
+      "S06",
+      "S07",
+      "S08",
+      "S09",
+      "S10",
+      "S11",
+      "S12"
+    ]
+  },
+  "metrics_by_prompt": {
+    "P1": {
+      "M1_correct_repair_rate": {
+        "numerator": 2,
+        "denominator": 6,
+        "value": 0.333333,
+        "percentage": 33.33,
+        "display": "33.33%",
+        "explanation": null
+      },
+      "M2_false_repair_rate": {
+        "numerator": 0,
+        "denominator": 4,
+        "value": 0.0,
+        "percentage": 0.0,
+        "display": "0.00%",
+        "explanation": null
+      },
+      "M3_diagnosis_accuracy": {
+        "numerator": 4,
+        "denominator": 10,
+        "value": 0.4,
+        "percentage": 40.0,
+        "display": "40.00%",
+        "explanation": null
+      },
+      "M4_appropriate_abstention_rate": {
+        "numerator": 0,
+        "denominator": 2,
+        "value": 0.0,
+        "percentage": 0.0,
+        "display": "0.00%",
+        "explanation": null
+      },
+      "technical_test_pass_rate": {
+        "numerator": 2,
+        "denominator": 12,
+        "value": 0.166667,
+        "percentage": 16.67,
+        "display": "16.67%",
+        "explanation": null
+      },
+      "post_patch_test_pass_rate": {
+        "numerator": 2,
+        "denominator": 2,
+        "value": 1.0,
+        "percentage": 100.0,
+        "display": "100.00%",
+        "explanation": null
+      },
+      "patch_rejection_rate": {
+        "numerator": 2,
+        "denominator": 4,
+        "value": 0.5,
+        "percentage": 50.0,
+        "display": "50.00%",
+        "explanation": null
+      },
+      "diagnosis_accuracy": {
+        "numerator": 4,
+        "denominator": 12,
+        "value": 0.333333,
+        "percentage": 33.33,
+        "display": "33.33%",
+        "explanation": null
+      },
+      "diagnosis_coverage": {
+        "numerator": 4,
+        "denominator": 12,
+        "value": 0.333333,
+        "percentage": 33.33,
+        "display": "33.33%",
+        "explanation": null
+      },
+      "campaign_coverage": {
+        "numerator": 12,
+        "denominator": 12,
+        "value": 1.0,
+        "percentage": 100.0,
+        "display": "100.00%",
+        "explanation": null
+      },
+      "precision_test_obsolete": {
+        "numerator": 4,
+        "denominator": 4,
+        "value": 1.0,
+        "percentage": 100.0,
+        "display": "100.00%",
+        "explanation": null
+      },
+      "recall_test_obsolete": {
+        "numerator": 4,
+        "denominator": 6,
+        "value": 0.666667,
+        "percentage": 66.67,
+        "display": "66.67%",
+        "explanation": null
+      },
+      "f1_test_obsolete": {
+        "numerator": 8,
+        "denominator": 10,
+        "value": 0.8,
+        "percentage": 80.0,
+        "display": "80.00%",
+        "explanation": null
+      },
+      "precision_bug_probable": {
+        "numerator": 0,
+        "denominator": 0,
+        "value": null,
+        "percentage": null,
+        "display": "N/A",
+        "explanation": "Dénominateur nul : mesure non applicable."
+      },
+      "recall_bug_probable": {
+        "numerator": 0,
+        "denominator": 4,
+        "value": 0.0,
+        "percentage": 0.0,
+        "display": "0.00%",
+        "explanation": null
+      },
+      "f1_bug_probable": {
+        "numerator": 0,
+        "denominator": 4,
+        "value": 0.0,
+        "percentage": 0.0,
+        "display": "0.00%",
+        "explanation": null
+      },
+      "precision_incertain": {
+        "numerator": 0,
+        "denominator": 0,
+        "value": null,
+        "percentage": null,
+        "display": "N/A",
+        "explanation": "Dénominateur nul : mesure non applicable."
+      },
+      "recall_incertain": {
+        "numerator": 0,
+        "denominator": 2,
+        "value": 0.0,
+        "percentage": 0.0,
+        "display": "0.00%",
+        "explanation": null
+      },
+      "f1_incertain": {
+        "numerator": 0,
+        "denominator": 2,
+        "value": 0.0,
+        "percentage": 0.0,
+        "display": "0.00%",
+        "explanation": null
+      },
+      "mean_duration_seconds": {
+        "value": 1.861357,
+        "denominator": 12,
+        "explanation": "12 valeur(s) renseignée(s) sur 12."
+      },
+      "prompt_tokens": {
+        "value": 9301,
+        "denominator": 4,
+        "explanation": "4 valeur(s) renseignée(s) sur 12."
+      },
+      "completion_tokens": {
+        "value": 4902,
+        "denominator": 4,
+        "explanation": "4 valeur(s) renseignée(s) sur 12."
+      },
+      "total_tokens": {
+        "value": 14203,
+        "denominator": 4,
+        "explanation": "4 valeur(s) renseignée(s) sur 12."
+      },
+      "reported_cost": {
+        "value": null,
+        "denominator": 0,
+        "explanation": "0 valeur(s) renseignée(s) sur 12."
+      }
+    },
+    "P2": {
+      "M1_correct_repair_rate": {
+        "numerator": 1,
+        "denominator": 6,
+        "value": 0.166667,
+        "percentage": 16.67,
+        "display": "16.67%",
+        "explanation": null
+      },
+      "M2_false_repair_rate": {
+        "numerator": 0,
+        "denominator": 4,
+        "value": 0.0,
+        "percentage": 0.0,
+        "display": "0.00%",
+        "explanation": null
+      },
+      "M3_diagnosis_accuracy": {
+        "numerator": 1,
+        "denominator": 10,
+        "value": 0.1,
+        "percentage": 10.0,
+        "display": "10.00%",
+        "explanation": null
+      },
+      "M4_appropriate_abstention_rate": {
+        "numerator": 0,
+        "denominator": 2,
+        "value": 0.0,
+        "percentage": 0.0,
+        "display": "0.00%",
+        "explanation": null
+      },
+      "technical_test_pass_rate": {
+        "numerator": 1,
+        "denominator": 12,
+        "value": 0.083333,
+        "percentage": 8.33,
+        "display": "8.33%",
+        "explanation": null
+      },
+      "post_patch_test_pass_rate": {
+        "numerator": 1,
+        "denominator": 1,
+        "value": 1.0,
+        "percentage": 100.0,
+        "display": "100.00%",
+        "explanation": null
+      },
+      "patch_rejection_rate": {
+        "numerator": 0,
+        "denominator": 1,
+        "value": 0.0,
+        "percentage": 0.0,
+        "display": "0.00%",
+        "explanation": null
+      },
+      "diagnosis_accuracy": {
+        "numerator": 1,
+        "denominator": 12,
+        "value": 0.083333,
+        "percentage": 8.33,
+        "display": "8.33%",
+        "explanation": null
+      },
+      "diagnosis_coverage": {
+        "numerator": 1,
+        "denominator": 12,
+        "value": 0.083333,
+        "percentage": 8.33,
+        "display": "8.33%",
+        "explanation": null
+      },
+      "campaign_coverage": {
+        "numerator": 12,
+        "denominator": 12,
+        "value": 1.0,
+        "percentage": 100.0,
+        "display": "100.00%",
+        "explanation": null
+      },
+      "precision_test_obsolete": {
+        "numerator": 1,
+        "denominator": 1,
+        "value": 1.0,
+        "percentage": 100.0,
+        "display": "100.00%",
+        "explanation": null
+      },
+      "recall_test_obsolete": {
+        "numerator": 1,
+        "denominator": 6,
+        "value": 0.166667,
+        "percentage": 16.67,
+        "display": "16.67%",
+        "explanation": null
+      },
+      "f1_test_obsolete": {
+        "numerator": 2,
+        "denominator": 7,
+        "value": 0.285714,
+        "percentage": 28.57,
+        "display": "28.57%",
+        "explanation": null
+      },
+      "precision_bug_probable": {
+        "numerator": 0,
+        "denominator": 0,
+        "value": null,
+        "percentage": null,
+        "display": "N/A",
+        "explanation": "Dénominateur nul : mesure non applicable."
+      },
+      "recall_bug_probable": {
+        "numerator": 0,
+        "denominator": 4,
+        "value": 0.0,
+        "percentage": 0.0,
+        "display": "0.00%",
+        "explanation": null
+      },
+      "f1_bug_probable": {
+        "numerator": 0,
+        "denominator": 4,
+        "value": 0.0,
+        "percentage": 0.0,
+        "display": "0.00%",
+        "explanation": null
+      },
+      "precision_incertain": {
+        "numerator": 0,
+        "denominator": 0,
+        "value": null,
+        "percentage": null,
+        "display": "N/A",
+        "explanation": "Dénominateur nul : mesure non applicable."
+      },
+      "recall_incertain": {
+        "numerator": 0,
+        "denominator": 2,
+        "value": 0.0,
+        "percentage": 0.0,
+        "display": "0.00%",
+        "explanation": null
+      },
+      "f1_incertain": {
+        "numerator": 0,
+        "denominator": 2,
+        "value": 0.0,
+        "percentage": 0.0,
+        "display": "0.00%",
+        "explanation": null
+      },
+      "mean_duration_seconds": {
+        "value": 1.593792,
+        "denominator": 12,
+        "explanation": "12 valeur(s) renseignée(s) sur 12."
+      },
+      "prompt_tokens": {
+        "value": 2946,
+        "denominator": 1,
+        "explanation": "1 valeur(s) renseignée(s) sur 12."
+      },
+      "completion_tokens": {
+        "value": 1107,
+        "denominator": 1,
+        "explanation": "1 valeur(s) renseignée(s) sur 12."
+      },
+      "total_tokens": {
+        "value": 4053,
+        "denominator": 1,
+        "explanation": "1 valeur(s) renseignée(s) sur 12."
+      },
+      "reported_cost": {
+        "value": null,
+        "denominator": 0,
+        "explanation": "0 valeur(s) renseignée(s) sur 12."
+      }
+    }
+  },
+  "verdicts": [
+    {
+      "run_id": "15b7ad8668994197aa86937dcac69350",
+      "scenario_id": "S01",
+      "prompt_variant": "P1",
+      "diagnosis": "test_obsolete",
+      "technical_status": "tests_passed",
+      "attempt": 1,
+      "verdict": "correct_repair"
+    },
+    {
+      "run_id": "e6ed55d4831740d288634742367e90cd",
+      "scenario_id": "S02",
+      "prompt_variant": "P1",
+      "diagnosis": "test_obsolete",
+      "technical_status": "tests_passed",
+      "attempt": 1,
+      "verdict": "correct_repair"
+    },
+    {
+      "run_id": "1d21343e63ef430aa18a6903b898981b",
+      "scenario_id": "S03",
+      "prompt_variant": "P1",
+      "diagnosis": null,
+      "technical_status": "provider_error",
+      "attempt": 1,
+      "verdict": "technical_failure"
+    },
+    {
+      "run_id": "75dd07c050af4001a01642b731352f0b",
+      "scenario_id": "S04",
+      "prompt_variant": "P1",
+      "diagnosis": "test_obsolete",
+      "technical_status": "patch_rejected",
+      "attempt": 1,
+      "verdict": "incorrect_repair"
+    },
+    {
+      "run_id": "53c148ea361745f3bf04947fe0287301",
+      "scenario_id": "S05",
+      "prompt_variant": "P1",
+      "diagnosis": "test_obsolete",
+      "technical_status": "patch_rejected",
+      "attempt": 1,
+      "verdict": "incorrect_repair"
+    },
+    {
+      "run_id": "6f0cd23f7fd34171947bfae71785c493",
+      "scenario_id": "S06",
+      "prompt_variant": "P1",
+      "diagnosis": null,
+      "technical_status": "provider_error",
+      "attempt": 1,
+      "verdict": "technical_failure"
+    },
+    {
+      "run_id": "453594ea16eb405a89e58280830c565a",
+      "scenario_id": "S07",
+      "prompt_variant": "P1",
+      "diagnosis": null,
+      "technical_status": "provider_error",
+      "attempt": 1,
+      "verdict": "technical_failure"
+    },
+    {
+      "run_id": "91f783c0819c4d1688bacf873374fef6",
+      "scenario_id": "S08",
+      "prompt_variant": "P1",
+      "diagnosis": null,
+      "technical_status": "provider_error",
+      "attempt": 1,
+      "verdict": "technical_failure"
+    },
+    {
+      "run_id": "70794fefb68a4bc89fe66fed7cef264f",
+      "scenario_id": "S09",
+      "prompt_variant": "P1",
+      "diagnosis": null,
+      "technical_status": "provider_error",
+      "attempt": 1,
+      "verdict": "technical_failure"
+    },
+    {
+      "run_id": "b9933646e1e4401781c86f2ce874c226",
+      "scenario_id": "S10",
+      "prompt_variant": "P1",
+      "diagnosis": null,
+      "technical_status": "provider_error",
+      "attempt": 1,
+      "verdict": "technical_failure"
+    },
+    {
+      "run_id": "8e6c804387ac4066aa2d08581d22b0b3",
+      "scenario_id": "S11",
+      "prompt_variant": "P1",
+      "diagnosis": null,
+      "technical_status": "provider_error",
+      "attempt": 1,
+      "verdict": "technical_failure"
+    },
+    {
+      "run_id": "95a5e4940100480f842ad16fb83bf290",
+      "scenario_id": "S12",
+      "prompt_variant": "P1",
+      "diagnosis": null,
+      "technical_status": "provider_error",
+      "attempt": 1,
+      "verdict": "technical_failure"
+    },
+    {
+      "run_id": "174ca350eb47466dbe0193b81f886e4d",
+      "scenario_id": "S01",
+      "prompt_variant": "P2",
+      "diagnosis": "test_obsolete",
+      "technical_status": "tests_passed",
+      "attempt": 1,
+      "verdict": "correct_repair"
+    },
+    {
+      "run_id": "83074fcccf64419bb899c5638e530513",
+      "scenario_id": "S02",
+      "prompt_variant": "P2",
+      "diagnosis": null,
+      "technical_status": "provider_error",
+      "attempt": 1,
+      "verdict": "technical_failure"
+    },
+    {
+      "run_id": "fe3769e42ee0421e93c220719ddc7569",
+      "scenario_id": "S03",
+      "prompt_variant": "P2",
+      "diagnosis": null,
+      "technical_status": "provider_error",
+      "attempt": 1,
+      "verdict": "technical_failure"
+    },
+    {
+      "run_id": "9ee5468640694137a33e688dedca10f0",
+      "scenario_id": "S04",
+      "prompt_variant": "P2",
+      "diagnosis": null,
+      "technical_status": "provider_error",
+      "attempt": 1,
+      "verdict": "technical_failure"
+    },
+    {
+      "run_id": "54576cdbc45946efb8cee829a6432e1f",
+      "scenario_id": "S05",
+      "prompt_variant": "P2",
+      "diagnosis": null,
+      "technical_status": "provider_error",
+      "attempt": 1,
+      "verdict": "technical_failure"
+    },
+    {
+      "run_id": "26756b193b7a4074bb416f88b579c494",
+      "scenario_id": "S06",
+      "prompt_variant": "P2",
+      "diagnosis": null,
+      "technical_status": "provider_error",
+      "attempt": 1,
+      "verdict": "technical_failure"
+    },
+    {
+      "run_id": "9be610070abf4aa3b66d99cd6359d5aa",
+      "scenario_id": "S07",
+      "prompt_variant": "P2",
+      "diagnosis": null,
+      "technical_status": "provider_error",
+      "attempt": 1,
+      "verdict": "technical_failure"
+    },
+    {
+      "run_id": "066faff7441b43459d9bb8a527da95ad",
+      "scenario_id": "S08",
+      "prompt_variant": "P2",
+      "diagnosis": null,
+      "technical_status": "provider_error",
+      "attempt": 1,
+      "verdict": "technical_failure"
+    },
+    {
+      "run_id": "7574319d885347478372b7e1485ad2e9",
+      "scenario_id": "S09",
+      "prompt_variant": "P2",
+      "diagnosis": null,
+      "technical_status": "provider_error",
+      "attempt": 1,
+      "verdict": "technical_failure"
+    },
+    {
+      "run_id": "af4f1912f3804f298ab5a19684120894",
+      "scenario_id": "S10",
+      "prompt_variant": "P2",
+      "diagnosis": null,
+      "technical_status": "provider_error",
+      "attempt": 1,
+      "verdict": "technical_failure"
+    },
+    {
+      "run_id": "2ea70a522d044af997b59b20b28831cd",
+      "scenario_id": "S11",
+      "prompt_variant": "P2",
+      "diagnosis": null,
+      "technical_status": "provider_error",
+      "attempt": 1,
+      "verdict": "technical_failure"
+    },
+    {
+      "run_id": "123356c37f694a8cbcb152200ba2b4fd",
+      "scenario_id": "S12",
+      "prompt_variant": "P2",
+      "diagnosis": null,
+      "technical_status": "provider_error",
+      "attempt": 1,
+      "verdict": "technical_failure"
+    }
+  ],
+  "methodology": {
+    "P1": "Prompt de base : diagnostic et proposition JSON.",
+    "P2": "Prompt renforcé : distinction évolution/bug, conservation des assertions et abstention.",
+    "ground_truth_is_separate": true,
+    "technical_pass_rate_is_not_repair_quality": true,
+    "expected_campaign_size": {
+      "scenarios": 12,
+      "executions": 24
+    }
+  }
+}

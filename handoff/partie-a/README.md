@@ -16,4 +16,4 @@ Depuis la racine de cette branche avec TestRepair AI installé, lancer `python h
 ../testrepair-ai/.venv/Scripts/python.exe handoff/partie-a/verify.py
 ```
 
-Le script exécute les tests indépendants sur les instantanés et vérifie les réparations proposées dans des copies temporaires. Il reproduit une fausse réparation de S07 dans laquelle modifier l’assertion rend les tests d’origine verts alors que le contrôle indépendant détecte toujours l’augmentation erronée du stock.
+Le script exécute les tests indépendants sur les instantanés et vérifie les réparations proposées dans des copies temporaires. Le contrôle de S07 vérifie aussi que le garde-fou rejette la modification de l’assertion qui masquerait l’augmentation erronée du stock.

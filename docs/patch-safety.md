@@ -1,23 +1,9 @@
-# B4 — Validation des réponses et sécurité des patches
+# Validation des réponses et des patches
 
-## Objectif
-Cette sous-partie ajoute une validation locale des unified diffs générés par le modèle. Elle constitue une barrière avant toute application du patch.
+Le parseur accepte un objet JSON complet, éventuellement dans un bloc Markdown unique. Il valide les six champs et le diagnostic. Seul `test_obsolete` peut produire un patch, tandis que `incertain` exige une information manquante explicite.
 
-## API
-`testrepair.ai.patch_validator.validate_patch(patch, scenario_id=None)`
+Le pipeline applique `apply_test_patch` dans une copie de travail. Il contrôle les chemins autorisés par le manifeste, les entêtes, les compteurs et les contextes des hunks. Un hunk sans numéros ou avec une position erronée peut être repositionné si sa partie ancienne correspond à un seul emplacement exact. Un diff ambigu, tronqué ou dont les compteurs sont incohérents est rejeté.
 
-- Retourne `PatchValidation(valid=True, files=..., scenario_id=...)` si le diff respecte les règles.
-- Lève `InvalidPatch` si le patch est vide, mal formé, hors périmètre ou neutralise manifestement un test.
-- Lorsque `scenario_id` est fourni, seuls les chemins `scenarios/<scenario_id>/tests/...` sont autorisés.
+Le garde-fou contrôle les fonctions, les assertions et la structure des tests avant toute écriture. Il refuse les changements de structure logique des assertions, les neutralisations évidentes, les imports hors périmètre et les nouveaux appels sans rapport avec le scénario. Le diff canonique passe par `git apply --check`. Après application, le contenu exact est vérifié et pytest est réexécuté. Le pipeline compare la collecte exploitable et le nombre de tests sautés. Chaque tentative repart de la version cible et des tests initiaux.
 
-## Contrôles appliqués
-- Chemins relatifs uniquement ; refus des chemins absolus, lecteurs Windows, séparateurs inverses et traversées `..`.
-- Refus des changements hors du dossier `tests/` du scénario.
-- Refus des créations, suppressions et renommages de fichiers.
-- Refus des marqueurs pytest `skip`, `skipif`, `xfail`, des appels `pytest.skip`, des assertions triviales (`assert True`) et de certaines neutralisations évidentes.
-- Refus de la suppression d'une ligne d'assertion ou d'un contrôle `pytest.raises`.
-
-## Limites et intégration
-Ce validateur effectue une analyse statique du diff ; il ne l'applique pas et ne prouve pas la correction sémantique du test. Un patch accepté doit encore être appliqué sur une copie isolée, puis exécuté avec les tests et évalué contre les exigences métier et les références indépendantes.
-
-L'appel doit être effectué par l'orchestrateur après `parse_proposal()` et avant toute application du patch. Pour les diagnostics `bug_probable` et `incertain`, le contrat impose déjà `patch=null` : aucun patch ne doit être appliqué.
+`proposal.diff` conserve la proposition. `applied.diff` et `applied_patch_path` désignent le diff effectivement appliqué. Le vérificateur historique `testrepair.ai.patch_validator.validate_patch` reste disponible pour analyser un diff seul. La revue indépendante établit l’équivalence métier à partir des exigences et des références. [Revue des patches](../02-revue-patches/README.md)

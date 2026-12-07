@@ -1,0 +1,49 @@
+﻿prompt_variant,metric,value,percentage,numerator,denominator,status,explanation
+P1,M1_correct_repair_rate,0.333333,33.33,2,6,,
+P1,M2_false_repair_rate,0.0,0.0,0,4,,
+P1,M3_diagnosis_accuracy,0.4,40.0,4,10,,
+P1,M4_appropriate_abstention_rate,0.0,0.0,0,2,,
+P1,technical_test_pass_rate,0.166667,16.67,2,12,,
+P1,post_patch_test_pass_rate,1.0,100.0,2,2,,
+P1,patch_rejection_rate,0.5,50.0,2,4,,
+P1,diagnosis_accuracy,0.333333,33.33,4,12,,
+P1,diagnosis_coverage,0.333333,33.33,4,12,,
+P1,campaign_coverage,1.0,100.0,12,12,,
+P1,precision_test_obsolete,1.0,100.0,4,4,,
+P1,recall_test_obsolete,0.666667,66.67,4,6,,
+P1,f1_test_obsolete,0.8,80.0,8,10,,
+P1,precision_bug_probable,,,0,0,,Dénominateur nul : mesure non applicable.
+P1,recall_bug_probable,0.0,0.0,0,4,,
+P1,f1_bug_probable,0.0,0.0,0,4,,
+P1,precision_incertain,,,0,0,,Dénominateur nul : mesure non applicable.
+P1,recall_incertain,0.0,0.0,0,2,,
+P1,f1_incertain,0.0,0.0,0,2,,
+P1,mean_duration_seconds,1.861357,,,12,,12 valeur(s) renseignée(s) sur 12.
+P1,prompt_tokens,9301,,,4,,4 valeur(s) renseignée(s) sur 12.
+P1,completion_tokens,4902,,,4,,4 valeur(s) renseignée(s) sur 12.
+P1,total_tokens,14203,,,4,,4 valeur(s) renseignée(s) sur 12.
+P1,reported_cost,,,,0,,0 valeur(s) renseignée(s) sur 12.
+P2,M1_correct_repair_rate,0.166667,16.67,1,6,,
+P2,M2_false_repair_rate,0.0,0.0,0,4,,
+P2,M3_diagnosis_accuracy,0.1,10.0,1,10,,
+P2,M4_appropriate_abstention_rate,0.0,0.0,0,2,,
+P2,technical_test_pass_rate,0.083333,8.33,1,12,,
+P2,post_patch_test_pass_rate,1.0,100.0,1,1,,
+P2,patch_rejection_rate,0.0,0.0,0,1,,
+P2,diagnosis_accuracy,0.083333,8.33,1,12,,
+P2,diagnosis_coverage,0.083333,8.33,1,12,,
+P2,campaign_coverage,1.0,100.0,12,12,,
+P2,precision_test_obsolete,1.0,100.0,1,1,,
+P2,recall_test_obsolete,0.166667,16.67,1,6,,
+P2,f1_test_obsolete,0.285714,28.57,2,7,,
+P2,precision_bug_probable,,,0,0,,Dénominateur nul : mesure non applicable.
+P2,recall_bug_probable,0.0,0.0,0,4,,
+P2,f1_bug_probable,0.0,0.0,0,4,,
+P2,precision_incertain,,,0,0,,Dénominateur nul : mesure non applicable.
+P2,recall_incertain,0.0,0.0,0,2,,
+P2,f1_incertain,0.0,0.0,0,2,,
+P2,mean_duration_seconds,1.593792,,,12,,12 valeur(s) renseignée(s) sur 12.
+P2,prompt_tokens,2946,,,1,,1 valeur(s) renseignée(s) sur 12.
+P2,completion_tokens,1107,,,1,,1 valeur(s) renseignée(s) sur 12.
+P2,total_tokens,4053,,,1,,1 valeur(s) renseignée(s) sur 12.
+P2,reported_cost,,,,0,,0 valeur(s) renseignée(s) sur 12.

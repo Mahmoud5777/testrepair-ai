@@ -38,3 +38,17 @@ Dans le dossier de chaque exécution, `result.json` reprend le résultat de la d
 - Si `verify` échoue, vérifier le manifeste, les deux instantanés et les tests du scénario.
 - Pour `patch_rejected`, consulter le message dans `result.json` et la proposition dans `attempt-N/proposal.diff`.
 - Pour `provider_error` en mode réel, vérifier l’installation et la configuration de `testrepair.ai.service.analyze`. [Contrat d’intégration](../contracts/README.md)
+
+## Fournisseur Chat Completions
+
+| Variable | Rôle |
+|---|---|
+| `TESTREPAIR_API_KEY` | Autorisation explicite pour le point d’accès configuré |
+| `GROQ_API_KEY` ou `OPENAI_API_KEY` | Autorisation pour leur hôte officiel respectif si la variable explicite est absente |
+| `TESTREPAIR_BASE_URL` | URL de base compatible, par défaut `https://api.openai.com/v1` |
+| `TESTREPAIR_MODEL` | Modèle choisi, par défaut `gpt-4o-mini` pour la CLI |
+| `TESTREPAIR_RESPONSE_FORMAT` | Choix `auto`, `json_schema`, `json_object` ou `none` |
+
+`auto` demande un schéma strict pour les deux modèles GPT-OSS Groq configurés et un objet JSON pour les autres modèles. Un HTTP 400 explicitement lié au format ou à la génération JSON autorise un repli vers l’objet JSON, puis éventuellement l’omission du format. Les réponses tronquées, filtrées ou invalides sont enregistrées avec le statut `invalid_response`. Pour les erreurs HTTP, `analysis.provider_metadata` conserve le statut et, selon la disponibilité, le code, l’identifiant de requête et le texte d’échec expurgé.
+
+Une erreur 429 ou 5xx transitoire peut être relancée une seule fois si `Retry-After` entre dans le délai restant et la limite d’attente de 15 secondes. Le client accepte les secondes et les dates HTTP. Les erreurs d’accès et les quotas épuisés arrêtent la tentative. [Campagne Groq](../01-campagne-ia/README.md)
