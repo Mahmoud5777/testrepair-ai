@@ -7,7 +7,7 @@ Depuis la racine du dépôt, exécuter les contrôles locaux et créer le ZIP ca
 .\03-cloture-github\Finalize-v1.ps1
 ```
 
-Le ZIP est produit dans `dist/`. Il réunit les sources, les références et les preuves historiques `results/ai` disponibles. Le script peut aussi inclure une campagne récente via `-IncludeResults results/ai,results/groq-v1`. Il vérifie l’intégrité du ZIP et affiche son SHA-256. Les chemins sensibles, caches et environnements virtuels sont exclus.
+Le ZIP est produit dans `dist/`. Par défaut, il réunit les sources, les références et les rapports d’évaluation suivis par Git. Pour joindre les traces d’une campagne locale, passer son dossier explicitement, par exemple `-IncludeResults results/groq-v1`. Le script contrôle les chemins et les identifiants sensibles, vérifie l’intégrité du ZIP et affiche son SHA-256.
 
 ## Commandes pour la publication GitHub après autorisation
 

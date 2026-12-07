@@ -33,7 +33,7 @@ def _safe(path: Path) -> bool:
 
 def _paths(evidence_dirs: list[Path]) -> list[Path]:
     output = subprocess.check_output(
-        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=ROOT,
+        ["git", "ls-files", "-z", "--cached"], cwd=ROOT,
     )
     relative = {Path(entry.decode("utf-8")) for entry in output.split(b"\0") if entry}
     for location in evidence_dirs:

@@ -1,38 +1,53 @@
+# Python, environnements et compilation
 __pycache__/
-.pytest_cache/
-.venv/
-*.egg-info/
-build/
-dist/
-results/
-.env
-# Python
 *.py[cod]
-*.pyd
 *.so
-
-# Virtual environments
+.venv/
 venv/
 env/
-# Test and coverage
+*.egg-info/
+/build/
+/dist/
+/*.zip
+
+# Tests et couverture
+.pytest_cache/
+.pytest-tmp/
 .coverage
+.coverage.*
 htmlcov/
-# IDE
+
+# Éditeurs et système
 .vscode/
 .idea/
-# Environment variables and secrets
-.env.*
-!.env.example
-# Generated outputs
-reports/*
-!reports/ai/
-reports/ai/*
-!reports/ai/campaign_report.json
-!reports/ai/campaign_metrics.csv
-!reports/ai/campaign_report.md
-*.log
-*.tmp
-.pytest-tmp/
-# OS
 .DS_Store
 Thumbs.db
+
+# Secrets et traces locales
+.env
+.env.*
+!.env.example
+*.log
+*.tmp
+
+# Rapports historiques publiés
+/reports/*
+!/reports/ai/
+/reports/ai/*
+!/reports/ai/campaign_report.json
+!/reports/ai/campaign_metrics.csv
+!/reports/ai/campaign_report.md
+
+# Synthèse finale P1 publiée
+/results/*
+!/results/ai/
+/results/ai/*
+!/results/ai/final-release-20261207/
+/results/ai/final-release-20261207/*
+!/results/ai/final-release-20261207/campaign_metrics.csv
+!/results/ai/final-release-20261207/campaign_report.json
+!/results/ai/final-release-20261207/campaign_report.md
+!/results/ai/final-release-20261207/p1-synthesis.md
+!/results/ai/final-release-20261207/reviews.csv
+!/results/ai/final-release-20261207/reviews.json
+!/results/ai/final-release-20261207/selection.json

@@ -1,7 +1,10 @@
 # 2. Conception du prototype
 
-L’architecture adopte une orchestration séquentielle avec un seul point d’appel au modèle. Ce choix maintient les mêmes étapes pour comparer deux variantes de prompt. Python et pytest fournissent le système sous test et des événements structurés. Git produit les différences unifiées et vérifie l’application des patchs.
+L’architecture adopte une orchestration séquentielle autour d’un seul service de modèle. Les variantes P1 et P2 empruntent le même parcours d’exécution. Python sert à implémenter la bibliothèque et le pipeline. Pytest fournit les résultats structurés des tests, et Git produit les diffs unifiés et vérifie l’application des patchs.
 
-Le contrat JSON versionné décrit le contexte envoyé et le résultat attendu. L’orchestrateur prépare des copies temporaires, limite les propositions aux anciens fichiers de test autorisés et journalise chaque tentative. Une suite qui passe après un patch constitue une observation technique. L’évaluation vérifie aussi que les assertions attendues restent pertinentes.
+1. Le pipeline charge les instantanés initial et cible, les exigences et les anciens tests. Il exécute les anciens tests sur une copie de la version cible et collecte l’échec.
+2. Le service IA reçoit le contexte au format JSON versionné. Il renvoie un diagnostic, une justification et, lorsque le test est obsolète, un diff de réparation.
+3. Le garde-fou contrôle la proposition et limite l’écriture aux fichiers de test autorisés par le manifeste. Le pipeline applique le diff admissible dans une copie temporaire et relance pytest.
+4. Le pipeline journalise les tentatives. Le module d’évaluation combine les traces, les labels attendus et les verdicts de relecture pour calculer les métriques.
 
-La démonstration technique couvre six scénarios. S01 à S03 représentent une évolution autorisée, S07 et S08 une régression, et S11 une exigence incomplète. La campagne avec le modèle réel devra fournir les résultats et les limites par variante. [Architecture et traces](../architecture.md)
+Les douze scénarios partagent la même structure. Pour chaque scénario, la commande de vérification contrôle que les anciens tests passent sur la version initiale et reproduisent l’échec attendu sur la version cible. [Architecture et traces](../architecture.md) · [Corpus](../scenarios.md)

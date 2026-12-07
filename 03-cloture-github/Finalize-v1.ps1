@@ -2,7 +2,7 @@
 param(
     [string]$Python = ".venv/Scripts/python.exe",
     [string]$Output = "dist/testrepair-ai-v1.0-candidate.zip",
-    [string[]]$IncludeResults = @("results/ai")
+    [string[]]$IncludeResults = @()
 )
 
 $ErrorActionPreference = "Stop"
