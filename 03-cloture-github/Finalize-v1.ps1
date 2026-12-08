@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$Python = ".venv/Scripts/python.exe",
+    [string]$Python = $(if ($IsWindows -or $PSVersionTable.PSVersion.Major -lt 6) { ".venv/Scripts/python.exe" } else { ".venv/bin/python" }),
     [string]$Output = "dist/testrepair-ai-v1.0-candidate.zip",
     [string[]]$IncludeResults = @()
 )

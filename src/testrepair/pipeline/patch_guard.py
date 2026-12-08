@@ -9,7 +9,7 @@ from io import StringIO
 from pathlib import Path
 
 from .git_diff import git_environment
-from .scenarios import FILE_PATH
+from .languages import PYTHON, TestLanguage
 
 MAX_PATCH_BYTES = 65536
 NUMBERED_HUNK_REQUIRED = "Expected a numbered unified diff hunk"
@@ -24,7 +24,9 @@ class PatchError(ValueError):
     """A submitted diff is outside the supported test changes."""
 
 
-def _file_header(lines: list[str], cursor: int, allowed: frozenset[str]) -> tuple[str, int]:
+def _file_header(
+    lines: list[str], cursor: int, allowed: frozenset[str], language: TestLanguage = PYTHON,
+) -> tuple[str, int]:
     git_header = None
     if lines[cursor].startswith("diff --git "):
         git_header = lines[cursor]
@@ -34,7 +36,7 @@ def _file_header(lines: list[str], cursor: int, allowed: frozenset[str]) -> tupl
     if cursor + 1 >= len(lines) or not lines[cursor].startswith("--- a/"):
         raise PatchError("Expected an existing file in a unified diff")
     target = lines[cursor].removeprefix("--- a/")
-    if target not in allowed or not target.startswith("tests/") or not FILE_PATH.fullmatch(target):
+    if target not in allowed or not language.valid_test_path(target):
         raise PatchError(f"Path is not an authorized test file: {target!r}")
     if git_header and git_header != f"diff --git a/{target} b/{target}":
         raise PatchError("The Git header must match the test path")
@@ -91,12 +93,13 @@ def _anchor(
 
 def _read_edits(
     patch: str, workspace: Path, allowed: frozenset[str], *, recover_hunks: bool,
+    language: TestLanguage = PYTHON,
 ) -> dict[str, tuple[str, str]]:
     lines = patch.rstrip("\n").split("\n")
     edits = {}
     cursor = 0
     while cursor < len(lines):
-        target, cursor = _file_header(lines, cursor, allowed)
+        target, cursor = _file_header(lines, cursor, allowed, language)
         if target in edits:
             raise PatchError(f"Repeated file in patch: {target!r}")
         path = workspace / target
@@ -334,6 +337,7 @@ def _check_edit(old: str, new: str, modules: set[str], symbols: set[str]) -> Non
 
 def apply_test_patch(
     patch: str, workspace: Path, allowed: frozenset[str], *, recover_hunks: bool = False,
+    language: TestLanguage = PYTHON,
 ) -> str:
     """Apply a numbered diff. Manual archive replay may opt into hunk recovery."""
     patch = patch.replace("\r\n", "\n")
@@ -342,12 +346,12 @@ def apply_test_patch(
     if re.search(r"^\*\*\* ", patch, re.MULTILINE):
         raise PatchError("Non-unified patch marker")
     workspace = workspace.resolve()
-    edits = _read_edits(patch, workspace, allowed, recover_hunks=recover_hunks)
-    modules, symbols = _source_names(workspace)
+    edits = _read_edits(patch, workspace, allowed, recover_hunks=recover_hunks, language=language)
+    context = language.prepare_checks(workspace)
     for old, new in edits.values():
         if old == new:
             raise PatchError("A file must contain an actual change")
-        _check_edit(old, new, modules, symbols)
+        language.check_edit(old, new, context)
     effective = _canonical_diff(edits)
     payload = effective.encode("utf-8")
     if len(payload) > MAX_PATCH_BYTES:

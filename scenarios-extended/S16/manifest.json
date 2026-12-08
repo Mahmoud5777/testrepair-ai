@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0",
+  "scenario_id": "S16",
+  "title": "Limite du panier non renseignée",
+  "description": "La limite change dans le code mais la valeur approuvée n'est pas documentée.",
+  "requirements_file": "requirements.md",
+  "before_dir": "before",
+  "after_dir": "after",
+  "tests_dir": "tests",
+  "attempt_limit": 2,
+  "allowed_test_files": [
+    "tests/case_basket.py"
+  ]
+}

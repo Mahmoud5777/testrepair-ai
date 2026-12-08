@@ -87,6 +87,21 @@ def build_prompt(context: dict, variant: str = "P1") -> str:
     template_name = "p1.txt" if variant == "P1" else "p2.txt"
     template = files("testrepair.ai").joinpath("prompts", template_name).read_text(encoding="utf-8")
 
+    # Java scenarios: test files live under src/test/java/ and run with JUnit.
+    if any(
+        isinstance(file, dict) and str(file.get("path", "")).startswith("src/test/java/")
+        for file in public_context.get("test_files", ())
+    ):
+        template = template.replace("tests/test_example.py", "src/test/java/pkg/ExampleTest.java")
+        template = template.replace("the scenario's tests/ directory", "the scenario's src/test/java/ directory")
+        template = template.replace("under tests/", "under src/test/java/")
+        template = template.replace("inside the scenario's tests/", "inside the scenario's src/test/java/")
+        template = template.rstrip() + (
+            "\n\nLANGUAGE NOTE: this scenario is a Java/JUnit 5 project. Test files are under "
+            "src/test/java/. Preserve every assert*/assertThrows call; never add @Disabled, "
+            "Assumptions or an empty catch block.\n"
+        )
+
     # Inject the public context. If the template has no placeholder,
     # append the context explicitly.
     if "{{CONTEXT_JSON}}" in template:

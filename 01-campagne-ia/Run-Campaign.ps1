@@ -3,7 +3,7 @@ param(
     [ValidateSet("P1", "P2")][string[]]$Variant = @("P1", "P2"),
     [ValidatePattern("^S(0[1-9]|1[0-2])$")][string[]]$Scenario = (1..12 | ForEach-Object { "S{0:D2}" -f $_ }),
     [string]$ResultsRoot = "results/groq-v1",
-    [string]$Python = ".venv/Scripts/python.exe",
+    [string]$Python = $(if ($IsWindows -or $PSVersionTable.PSVersion.Major -lt 6) { ".venv/Scripts/python.exe" } else { ".venv/bin/python" }),
     [ValidateRange(1, 120)][int]$DelaySeconds = 15,
     [ValidateSet("auto", "json_schema", "json_object", "none")][string]$ResponseFormat = "auto",
     [switch]$Plan

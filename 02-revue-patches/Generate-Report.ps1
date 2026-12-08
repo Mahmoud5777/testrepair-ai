@@ -4,7 +4,7 @@ param(
     [string]$Selection,
     [string]$Reviews,
     [string]$Output = "reports/groq-v1",
-    [string]$Python = ".venv/Scripts/python.exe"
+    [string]$Python = $(if ($IsWindows -or $PSVersionTable.PSVersion.Major -lt 6) { ".venv/Scripts/python.exe" } else { ".venv/bin/python" })
 )
 
 $ErrorActionPreference = "Stop"

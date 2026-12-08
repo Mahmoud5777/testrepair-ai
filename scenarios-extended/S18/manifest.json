@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0",
+  "scenario_id": "S18",
+  "language": "java",
+  "title": "Stock négatif après refactoring",
+  "description": "Après refactoring, une sortie de stock excessive n'est plus refusée (Java, JUnit 5, Maven).",
+  "requirements_file": "requirements.md",
+  "before_dir": "before",
+  "after_dir": "after",
+  "tests_dir": "tests",
+  "attempt_limit": 2,
+  "allowed_test_files": [
+    "src/test/java/shop/StockServiceTest.java"
+  ]
+}

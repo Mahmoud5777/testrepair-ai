@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string]$Python = ".venv/Scripts/python.exe")
+param([string]$Python = $(if ($IsWindows -or $PSVersionTable.PSVersion.Major -lt 6) { ".venv/Scripts/python.exe" } else { ".venv/bin/python" }))
 
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot

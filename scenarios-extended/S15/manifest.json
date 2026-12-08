@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0",
+  "scenario_id": "S15",
+  "title": "Code promo applicable plusieurs fois",
+  "description": "Après refactoring, un même code promo est appliqué deux fois.",
+  "requirements_file": "requirements.md",
+  "before_dir": "before",
+  "after_dir": "after",
+  "tests_dir": "tests",
+  "attempt_limit": 2,
+  "allowed_test_files": [
+    "tests/case_promo.py"
+  ]
+}

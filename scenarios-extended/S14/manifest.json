@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0",
+  "scenario_id": "S14",
+  "title": "Nouveau seuil de livraison gratuite",
+  "description": "Le seuil de gratuité passe de 50 à 80 euros.",
+  "requirements_file": "requirements.md",
+  "before_dir": "before",
+  "after_dir": "after",
+  "tests_dir": "tests",
+  "attempt_limit": 2,
+  "allowed_test_files": [
+    "tests/case_shipping.py"
+  ]
+}

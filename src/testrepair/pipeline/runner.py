@@ -25,7 +25,8 @@ from testrepair.ai.response_parser import validate_proposal
 
 from .git_diff import source_diff
 from .patch_guard import NUMBERED_HUNK_REQUIRED, PatchError, apply_test_patch
-from .pytest_runner import PytestRun, run_pytest
+from .languages import TestLanguage
+from .pytest_runner import PytestRun
 from .result_writer import save_analysis, save_result, write_json
 from .scenarios import SCENARIO_ID, Scenario, load_scenario
 from .workspace import write_files
@@ -98,7 +99,7 @@ def _pytest_status(report: PytestRun) -> TechnicalStatus | None:
 
 def _correct_patch_format(
     initial: AnalysisRecord, context: RepairContext, settings: ModelSettings,
-    workspace: Path, allowed: frozenset[str], evidence: Path,
+    workspace: Path, allowed: frozenset[str], evidence: Path, language: TestLanguage,
 ) -> tuple[str | None, AnalysisRecord | None] | None:
     proposal = initial.proposal
     if proposal is None or proposal.patch is None:
@@ -132,7 +133,7 @@ def _correct_patch_format(
             for before, after in zip(original_lines, corrected_lines)
         ):
             raise PatchError("Format correction must change only bare hunk headers and include both counts")
-        applied = apply_test_patch(candidate.patch, workspace, allowed)
+        applied = apply_test_patch(candidate.patch, workspace, allowed, language=language)
     except (PatchError, OSError, SubprocessError) as exc:
         error = str(exc)
     write_json(directory / "validation.json", {
@@ -185,7 +186,7 @@ def _attempt(
         with TemporaryDirectory(prefix="testrepair-before-") as temp:
             workspace = Path(temp)
             write_files(workspace, files)
-            before = run_pytest(workspace, evidence / "before", pytest_timeout)
+            before = scenario.language.run_tests(workspace, evidence / "before", pytest_timeout)
         if status := _pytest_status(before):
             return finish(status, before.error)
         if before.passed:
@@ -213,7 +214,9 @@ def _attempt(
             workspace = Path(temp)
             write_files(workspace, files)
             try:
-                applied = apply_test_patch(proposal.patch, workspace, scenario.allowed_test_files)
+                applied = apply_test_patch(
+                    proposal.patch, workspace, scenario.allowed_test_files, language=scenario.language,
+                )
             except PatchError as exc:
                 initial_error = str(exc)
                 if (
@@ -223,6 +226,7 @@ def _attempt(
                     return finish("patch_rejected", initial_error)
                 response = _correct_patch_format(
                     analysis, context, settings, workspace, scenario.allowed_test_files, evidence,
+                    scenario.language,
                 )
                 if response is None:
                     return finish("patch_rejected", initial_error)
@@ -233,7 +237,7 @@ def _attempt(
             (evidence / "applied.diff").write_text(applied, encoding="utf-8", newline="\n")
             applied_patch_path = f"attempt-{attempt}/applied.diff"
             stage = "pytest_after"
-            after = run_pytest(workspace, evidence / "after", pytest_timeout)
+            after = scenario.language.run_tests(workspace, evidence / "after", pytest_timeout)
         if status := _pytest_status(after):
             return finish(status, after.error)
         if after.summary.skipped > before.summary.skipped or (
@@ -269,6 +273,7 @@ def run_scenario(
     }
     write_json(run_directory / "environment.json", {
         "python": platform.python_version(), "pytest": version("pytest"), "platform": sys.platform,
+        "language": scenario.language.name, "toolchain": scenario.language.environment(),
         "scenario_id": scenario.scenario_id, "max_attempts": max_attempts,
         "pytest_timeout": pytest_timeout, "model_settings": asdict(settings),
         "source_sha256": fingerprints,
@@ -326,5 +331,5 @@ def verify_scenario(path: Path, pytest_timeout: float) -> tuple[PytestRun, Pytes
         for name, sources in (("before", scenario.before_files), ("after", scenario.after_files)):
             workspace = root / name
             write_files(workspace, sources + scenario.test_files)
-            reports.append(run_pytest(workspace, root / f"{name}-reports", pytest_timeout))
+            reports.append(scenario.language.run_tests(workspace, root / f"{name}-reports", pytest_timeout))
     return reports[0], reports[1]
