@@ -27,7 +27,8 @@ Le stockage est local et prévu pour une seule instance API par dossier. Une op�
 - Commit de départ `c47583739882405a01351ac46697af5bf386ab94`.
 - Remote `origin` · [Mahmoud5777/testrepair-ai](https://github.com/Mahmoud5777/testrepair-ai).
 - Les 188 fichiers de l’implémentation couvrent le moteur et ses tests en attente des jalons précédents, l’API et sa migration, le client React et ses tests, le déploiement Docker, la démonstration et les guides. Le contrôle de l’index a vérifié l’exclusion des clés, fichiers `.env` locaux, bases, caches et builds. Les deux occurrences détectées appartiennent à une fixture de masquage avec des valeurs de test.
-- Le hash d’implémentation et le résultat de publication sont enregistrés après la vérification de la branche.
+- Commit final d’implémentation `e5f1b46ab8c361bd0d9a2ad8a7aab78ff69adbd9`. [Liste des changements](https://github.com/Mahmoud5777/testrepair-ai/commit/e5f1b46ab8c361bd0d9a2ad8a7aab78ff69adbd9)
+- `git push -u origin feat/milestones-11-12-api-ui-finalization` a créé la branche distante. `git ls-remote` a confirmé le SHA du commit d’implémentation. La révision de ce rapport est enregistrée dans le commit de documentation suivant. [Branche publiée](https://github.com/Mahmoud5777/testrepair-ai/tree/feat/milestones-11-12-api-ui-finalization)
 
 ## Lancer sous PowerShell
 
