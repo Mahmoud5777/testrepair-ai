@@ -1,0 +1,7 @@
+# Limites connues de TestRepair AI 1.0.0
+
+- Le produit prend en charge les projets de confiance avec pytest ou JUnit 5. Préparez l’interpréteur, le JDK et les dépendances qui correspondent au projet. Pour Java, certains profils Maven, tâches Gradle personnalisées et layouts dynamiques demandent une sélection manuelle. Les caches de build doivent être préparés. [Python](INSTALLATION.md#préparer-un-projet-python-externe) · [Java](JAVA_ADAPTER.md)
+- Le mode assisté accepte Groq Free pour les échecs Python éligibles. La disponibilité du modèle et le quota dépendent de l’organisation. Un avis invalide ou indisponible laisse place au diagnostic déterministe. La confirmation du plan gratuit repose sur l’opérateur. [Groq](LLM_PROVIDERS.md)
+- Le générateur propose des réparations locales à portée étroite quand une observation et une exigence explicite justifient la modification. Des contrats ambigus, des comportements dynamiques ou un contexte incomplet peuvent conduire à une abstention. [Diagnostic](FAILURE_DIAGNOSIS.md) · [Garde-fous](SECURITY.md)
+- Les tests et builds disposent des droits et du réseau du compte qui les exécute. La copie de travail protège les écritures relatives. La CLI, le dashboard et le Compose sont prévus pour des projets de confiance et un usage local. [Sécurité](SECURITY.md) · [Docker](DOCKER.md)
+- Les tables larges défilent dans leur panneau sur mobile. Le conteneur Linux utilise ses propres chemins et dépendances, y compris pour les projets montés depuis Windows. [Dashboard](DASHBOARD.md) · [Docker](DOCKER.md)

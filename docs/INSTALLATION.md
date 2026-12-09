@@ -4,7 +4,7 @@ TestRepair AI requiert Python 3.11 ou supérieur. `requirements.lock` fixe les v
 
 ## Installer depuis les sources
 
-Exécutez les commandes depuis la racine de TestRepair AI. Le Jalon 8 a vérifié une installation éditable neuve sous Windows avec Python 3.13.2 et pytest 9.1.1. Les commandes POSIX utilisent les chemins du venv prévus sur Linux et macOS. [Résultats de validation](MILESTONE_8_VALIDATION_REPORT.md)
+Exécutez les commandes depuis la racine de TestRepair AI. Le parcours Windows a été vérifié avec Python 3.13.2 et pytest 9.1.1 dans un venv neuf. [Résultats de validation](MILESTONE_13_VALIDATION_REPORT.md)
 
 ### Windows PowerShell
 
@@ -47,7 +47,7 @@ npm.cmd ci
 npm.cmd run dev
 ~~~
 
-Sur POSIX, utiliser `cd frontend`, `npm ci` et `npm run dev`. Ouvrir `http://127.0.0.1:5173`. Le proxy Vite relaie les routes API vers le port 8000. Si le port de l’API change, définir `TESTREPAIR_API_URL` dans le terminal de Vite. Lancer `npm run build` pour produire les fichiers statiques et `npm run preview` pour prévisualiser ce build localement. [API](API_REFERENCE.md) · [Docker](DOCKER.md)
+Sur POSIX, utiliser `cd frontend`, `npm ci` et `npm run dev`. Ouvrir `http://127.0.0.1:5173`. Le proxy Vite relaie les routes API vers le port 8000. Si le port de l’API change, définir `TESTREPAIR_API_URL` dans le terminal de Vite. Lancer `npm run build` pour produire les fichiers statiques et `npm run preview` pour prévisualiser ce build localement. Utiliser le même `TESTREPAIR_STORAGE_DIR` pour la CLI et l’API si le stockage diffère de la valeur par défaut. Garder ce dossier hors des projets analysés et de leur dépôt Git. [API](API_REFERENCE.md) · [Stockage](DATA_STORAGE.md) · [Démonstration](USER_GUIDE.md#démonstration-du-tableau-de-bord) · [Docker](DOCKER.md)
 
 Git est utile pour les diffs et les références. Pour Java, installer le JDK correspondant au projet ainsi que Maven ou Gradle si un wrapper adéquat est absent. Java nécessite des dépendances de build déjà présentes dans les caches. [Adaptateur Java](JAVA_ADAPTER.md)
 
@@ -55,7 +55,7 @@ Git est utile pour les diffs et les références. Pour Java, installer le JDK co
 
 TestRepair utilise l’interpréteur désigné par `--python`, un environnement virtuel détecté ou un interpréteur système compatible. Cet environnement doit déjà disposer de pytest et des dépendances du projet. Installez celles-ci selon les instructions du projet après les avoir examinées. `analyze` exécute le projet dans une copie avec les permissions du compte courant. [Guide utilisateur](USER_GUIDE.md) · [Sécurité](SECURITY.md)
 
-Les fournisseurs IA et Ollama sont facultatifs. Docker est également facultatif. `doctor` peut sonder un daemon local, et le parcours Python de ce jalon utilise le workspace copié. [Configuration des fournisseurs](LLM_PROVIDERS.md)
+Le diagnostic local et la démonstration fonctionnent sans clé API. Pour activer le diagnostic assisté, configurer une clé Groq Free dans **Paramètres** ou dans l’environnement de l’API ou de la CLI. Docker est facultatif. [Configuration Groq](LLM_PROVIDERS.md)
 
 ## Installer comme outil
 

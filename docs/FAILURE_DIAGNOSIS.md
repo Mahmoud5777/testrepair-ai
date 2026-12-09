@@ -59,7 +59,7 @@ Le rapport signale une base manquante, un dépôt sans historique, un arbre sale
 
 ## Mode IA
 
-Le mode déterministe fonctionne localement. `--backend ai` utilise les fournisseurs gratuits configurés parmi Groq, Gemini et OpenRouter, ou Ollama si le mode local est configuré. `--ai-timeout` règle le délai par fournisseur et `--model` permet de choisir le modèle du premier fournisseur déclaré. [Configurer les fournisseurs](LLM_PROVIDERS.md)
+Le mode déterministe fonctionne localement. `--backend ai` demande un avis à Groq pour les échecs Python éligibles. `--ai-timeout` fixe le délai de la requête, et `--model` sélectionne un modèle Groq autorisé. Une réponse indisponible, invalide ou incomplète laisse le diagnostic déterministe décider des cas restants. [Configurer Groq](LLM_PROVIDERS.md)
 
 ```powershell
 testrepair diagnose $analysisId --backend ai --ai-timeout 20 --storage-dir $storage

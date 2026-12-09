@@ -40,7 +40,7 @@ npm.cmd exec -- playwright install chromium
 npm.cmd run test:e2e
 ~~~
 
-Depuis POSIX, employer le Python du venv, `cd frontend` et `npm`. Les parcours démarrent l’API et le build React avec un stockage temporaire. Ils couvrent détection, revue, application en copie, validation, export, historique et navigation mobile. Le transport LLM est simulé dans les tests ciblés et le mode déterministe est utilisé dans le navigateur.
+Depuis POSIX, employer le Python du venv, `cd frontend` et `npm`. Les parcours démarrent l’API et le build React avec un stockage temporaire. Ils couvrent détection, revue, application en copie, validation, exports, historique filtré, navigation clavier, tailles d’écran et persistance du thème. Le navigateur utilise le diagnostic déterministe et intercepte la sonde Groq pendant le test de réglages. Le transport HTTP Groq est contrôlé dans les tests des erreurs fournisseur. [Validation réelle Groq](MILESTONE_13_VALIDATION_REPORT.md)
 
 Pour inclure les tests JUnit natifs, préparer les caches Maven et Gradle et définir `TESTREPAIR_JAVA_NATIVE=1` avant de lancer pytest. S’assurer que `mvn`, `gradle` et le JDK adapté sont visibles du processus. [Adaptateur Java](JAVA_ADAPTER.md)
 

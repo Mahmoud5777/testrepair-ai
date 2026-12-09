@@ -1,58 +1,47 @@
-# Fournisseurs IA pour le diagnostic
+# Configurer Groq Free
 
-`testrepair diagnose <identifiant> --backend ai` et `testrepair analyze <chemin> --backend ai` utilisent Groq, Gemini et OpenRouter dans cet ordre par défaut. Ils envoient les catégories d’échec, les hypothèses locales et des identifiants temporaires de preuves. Par défaut, le diagnostic déterministe et le générateur de correctifs par remplacement littéral fonctionnent sans compte ni clé API.
+Le mode IA de TestRepair AI 1.0.0 utilise Groq pour les échecs Python éligibles. Le diagnostic déterministe, le générateur de correctifs et le parcours JUnit exploitent les preuves locales. La requête de diagnostic contient des catégories d’échec, des hypothèses locales et des identifiants temporaires de preuves.
 
-`testrepair doctor --json` vérifie la configuration des fournisseurs, par exemple l’éligibilité du modèle, la présence des identifiants et la confirmation locale de l’offre gratuite. Le rapport utilise `connectivity: not_checked` pour cette vérification locale. Procédez à une requête réelle uniquement après avoir choisi le mode IA et vérifié le compte et les données soumises.
+## Dans le tableau de bord
 
-## Utiliser les paramètres du tableau de bord
+1. Dans **Paramètres**, active Groq et conserve le modèle `openai/gpt-oss-20b` ou saisis un modèle autorisé.
+2. Saisis une clé liée à une organisation sur le plan **Free**. Coche la confirmation de l’offre gratuite, puis **Enregistrer les paramètres**.
+3. Une fois l’état **Configuré** affiché, clique sur **Tester Groq**, puis **Envoyer la requête de test**. Le serveur envoie un message de contrôle générique avec les paramètres enregistrés. La réponse ou la cause expurgée de l’échec s’affiche sur la page.
+4. Dans **Nouvelle analyse**, après détection du projet Python, sélectionne **Diagnostic assisté par Groq** pour demander un avis pendant l’analyse.
 
-Dans **Paramètres**, active les fournisseurs voulus et ordonne-les. Renseigne le modèle et la clé, puis confirme le niveau gratuit pour Groq ou Gemini lorsque le compte correspond. L’API indique la présence d’une clé et sa source. Les variables d’environnement ont priorité sur le fichier local privé. Le chemin par défaut est `~/.testrepair-ai/.env.providers` et `TESTREPAIR_CONFIG_DIR` le remplace. Sous POSIX, le fichier doit appartenir à l’utilisateur et avoir le mode 600.
-
-Après enregistrement, clique sur **Tester** pour préparer une requête de contrôle, puis confirme l’envoi. La vérification utilise les réglages enregistrés. Le mode IA de la page d’analyse utilise le délai, le nombre de reprises et le repli définis dans les paramètres. En cas d’indisponibilité, le diagnostic revient au mode déterministe. [Contrat API](API_REFERENCE.md)
+Les paramètres affichent la présence et la source de la clé. Une clé fournie dans l’environnement a priorité sur la clé locale. Les paramètres imposés par l’environnement sont indiqués par leur nom. [API locale](API_REFERENCE.md)
 
 ## Configurer les offres gratuites
 
-- **Groq.** Utiliser une clé d’une organisation sur le plan **Free** et définir `TESTREPAIR_GROQ_FREE_TIER_CONFIRMED=true`. Modèles autorisés via `TESTREPAIR_GROQ_MODEL` : `openai/gpt-oss-20b` par défaut, `openai/gpt-oss-120b` et `qwen/qwen3.8-27b`. [Facturation Groq](https://console.groq.com/docs/billing-faqs) · [Limites Groq](https://console.groq.com/docs/rate-limits)
-- **Gemini.** Utiliser une clé Google AI Studio d’un projet **Free Tier** avec Cloud Billing désactivé et définir `TESTREPAIR_GEMINI_FREE_TIER_CONFIRMED=true`. Modèles autorisés via `TESTREPAIR_GEMINI_MODEL` : `gemini-3.1-flash-lite` par défaut, `gemini-2.5-flash-lite` et `gemini-3-flash-preview`. [Facturation Gemini](https://ai.google.dev/gemini-api/docs/billing) · [Tarifs Gemini](https://ai.google.dev/gemini-api/docs/pricing)
-- **OpenRouter.** Choisir dans le catalogue un identifiant qui se termine par `:free` et le renseigner dans `TESTREPAIR_OPENROUTER_MODEL`. La valeur par défaut est `google/gemma-4-31b-it:free`. Chaque requête nomme une seule variante gratuite, fixe le plafond de prix à zéro pour l’entrée, la sortie et la requête, et désactive le repli interne du routeur. [Variantes gratuites](https://openrouter.ai/docs/guides/routing/model-variants/free) · [Plafond de prix](https://openrouter.ai/docs/guides/routing/provider-selection#max-price)
+Le modèle par défaut est `openai/gpt-oss-20b`. La politique locale accepte également `openai/gpt-oss-120b` et `qwen/qwen3.8-27b`. Vérifie la disponibilité du modèle et le plan **Free** dans l’organisation Groq avant de confirmer. La confirmation de l’offre gratuite est locale. L’API de génération ne fournit pas le plan de facturation de la clé. [Facturation Groq](https://console.groq.com/docs/billing-faqs) · [Limites Groq](https://console.groq.com/docs/rate-limits)
 
-Les API de génération de Groq et Gemini ne permettent pas de vérifier le plan associé à la clé avant l’appel. Pour ces deux fournisseurs, la gratuité dépend de l’état du compte ou du projet que vous confirmez. Désactiver leur confirmation ou retirer leur nom de l’ordre avant tout changement de facturation. La liste des modèles autorisés pour Groq et Gemini est maintenue dans le code. Une fois leur accès retiré par le fournisseur, la chaîne passe au suivant.
+## Configuration en ligne de commande
 
-## Options de configuration
+La CLI et l’API lisent le même fichier privé `~/.testrepair-ai/.env.providers`. `TESTREPAIR_CONFIG_DIR` permet de choisir son répertoire. Sous POSIX, le fichier doit appartenir à l’utilisateur et avoir le mode `600`. Sous Windows, utilise un dossier de profil dont les droits d’accès sont privés. Tu peux laisser le dashboard créer le fichier ou y ajouter seulement le bloc Groq de l’exemple. [Variables d’exemple](../.env.example)
 
-Définir `GROQ_API_KEY`, `GEMINI_API_KEY` ou `OPENROUTER_API_KEY` dans l’environnement du processus depuis votre gestionnaire de secrets. Exemple de réglages PowerShell, après avoir vérifié le plan des comptes choisis.
+Pour injecter la clé dans une session PowerShell sans afficher la saisie, exécute les commandes ci-dessous. Lance ensuite la CLI ou l’API depuis cette session.
 
 ```powershell
-$env:TESTREPAIR_PROVIDER_ORDER = 'groq,gemini,openrouter'
+$groqInput = Read-Host 'Clé de ton organisation Groq Free' -AsSecureString
+$env:GROQ_API_KEY = [System.Management.Automation.PSCredential]::new('groq', $groqInput).GetNetworkCredential().Password
 $env:TESTREPAIR_GROQ_FREE_TIER_CONFIRMED = 'true'
-$env:TESTREPAIR_GEMINI_FREE_TIER_CONFIRMED = 'true'
+$env:TESTREPAIR_GROQ_MODEL = 'openai/gpt-oss-20b'
+$env:TESTREPAIR_PROVIDER_ORDER = 'groq'
+testrepair doctor --json
 ```
 
-`TESTREPAIR_PROVIDER_ORDER` accepte un sous-ensemble ordonné sans doublon, par exemple `openrouter,gemini`. Une valeur vide désactive les fournisseurs. Les variables `TESTREPAIR_<FOURNISSEUR>_MODEL` choisissent leurs modèles. L’option CLI `--model` remplace uniquement le modèle du premier fournisseur déclaré dans l’ordre.
-
-Pour une configuration locale, copier le [fichier d’exemple](../.env.example) dans `~/.testrepair-ai/.env.providers` et ajuster ses valeurs. Sous Windows, ce chemin correspond à `$HOME\.testrepair-ai\.env.providers`. Conserver les droits d’accès privés du profil. Sous Linux ou macOS, appliquer `chmod 600 ~/.testrepair-ai/.env.providers` au fichier. Le fichier contient des entrées littérales `NOM=valeur` et peut contenir des commentaires sur des lignes séparées. Les variables du processus ont priorité. Si vous fournissez une autre clé Groq ou Gemini par l’environnement, définir également sa confirmation dans cet environnement. Le chemin du fichier est indépendant du projet inspecté et de `--storage-dir`.
-
-## Mode local avec Ollama
-
-L’ordre `ollama` limite la chaîne au service local `127.0.0.1:11434`. Indiquer le nom d’un modèle déjà installé dans `TESTREPAIR_OLLAMA_MODEL`. Le transport local utilise l’adresse de boucle locale directe et désactive le proxy. Ce mode fonctionne sans clé API.
-
-```powershell
-$env:TESTREPAIR_PROVIDER_ORDER = 'ollama'
-$env:TESTREPAIR_OLLAMA_MODEL = '<modele-local-installe>'
-```
+Sur les autres systèmes, configure les mêmes variables via ton gestionnaire de secrets. Une clé injectée par l’environnement exige la confirmation dans cet environnement. Un ordre vide ou un ordre historique sans `groq` désactive les appels. Les autres noms figurant dans un ancien ordre sont ignorés par la CLI et l’API. `doctor` vérifie la configuration et indique `connectivity: not_checked`. La sonde du dashboard effectue la requête réelle. [Docker](DOCKER.md)
 
 ## Lancer et relire
 
 ```powershell
-$analysisId = Read-Host 'Identifiant de l’analyse'
+$analysisId = Read-Host 'Identifiant d’une analyse Python en échec'
 testrepair diagnose $analysisId --backend ai --ai-timeout 20
 testrepair show $analysisId
 ```
 
-Si l’analyse se trouve dans un répertoire SQLite personnalisé, ajouter le même `--storage-dir` aux deux commandes. `--ai-timeout` s’applique à chaque fournisseur. Le diagnostic envoie une seule requête par fournisseur éligible et s’arrête à la première réponse valide. Les décisions absentes d’une réponse partielle valide conservent leur diagnostic déterministe. Quand la chaîne est épuisée, toutes les décisions restent déterministes.
+Ajouter le même `--storage-dir` à ces commandes si l’analyse se trouve dans un stockage personnalisé. `--model` sélectionne un modèle Groq autorisé. Dans les paramètres du dashboard, le délai et les reprises éventuelles s’appliquent au même fournisseur. Les erreurs d’authentification, de quota, de débit, de délai et de format sont consignées par des motifs prédéfinis. Une réponse absente ou inutilisable laisse la décision au diagnostic déterministe.
 
-Dans `show`, chaque requête de diagnostic a une ligne `llm_calls` avec le fournisseur, le modèle demandé, le rang, la durée, le statut et `details.fallback_reason`. `details.served_model` est renseigné si la réponse annonce un identifiant de modèle valide. Le rapport rassemble les tentatives dans `advisor.attempts`. Les réglages qui empêchent un appel figurent dans `advisor.skipped_providers`. Les clés, en-têtes, messages d’erreur HTTP et réponses brutes du fournisseur restent hors de ces traces.
+Chaque requête de diagnostic produit une ligne `llm_calls` avec le fournisseur, le modèle demandé, le rang, la durée, le statut et `details.fallback_reason`. `details.served_model` est renseigné si la réponse annonce un identifiant de modèle valide. Le rapport présente aussi `advisor.attempts` et `advisor.skipped_providers`. Les réponses brutes du fournisseur et les clés restent dans leur périmètre de traitement. Les appels de sonde figurent dans le journal API expurgé. [Validation Groq](MILESTONE_13_VALIDATION_REPORT.md)
 
-`report <identifiant>` restitue les métadonnées enregistrées. Le champ `patch.details.generation.method` vaut `literal_ast` pour le générateur local. Les données du benchmark simulé et les traces de fournisseurs injectés pour les tests restent des résultats simulés. Les tests HTTP simulés couvrent les chaînes de repli. La connexion réelle et les quotas actuels demandent une validation dédiée. [Rapport du Jalon 8](MILESTONE_8_VALIDATION_REPORT.md)
-
-La commande de campagne `run --backend ai` conserve le protocole Groq historique avec la même validation préalable du plan et du modèle. Pour inscrire ses appels dans SQLite, utiliser `--persist`. Le benchmark simulé reste disponible pour rejouer S01–S12 hors ligne. [Installation et benchmark](INSTALLATION.md#fournisseur-du-benchmark)
+La commande de campagne `run --backend ai` conserve le protocole Groq du benchmark. Utilise `--persist` pour inscrire ses appels dans SQLite, ou le mode simulé pour rejouer S01–S12 hors ligne. [Installation et benchmark](INSTALLATION.md#fournisseur-du-benchmark)

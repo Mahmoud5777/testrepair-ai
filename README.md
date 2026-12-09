@@ -6,7 +6,7 @@ Quand un test échoue après une modification du code, faut-il adapter le test o
 
 ## Tableau de bord local
 
-Le tableau de bord suit les analyses en cours, affiche les preuves et les diffs, puis permet de revoir, appliquer en copie et valider les correctifs. Il retrouve les analyses et les artefacts dans le même stockage SQLite que la CLI. [Guide utilisateur](docs/USER_GUIDE.md) · [API](docs/API_REFERENCE.md)
+Le tableau de bord suit les analyses en cours, affiche les preuves et les diffs, puis permet de revoir, appliquer en copie et valider les correctifs. Il retrouve les analyses et les artefacts dans le même stockage SQLite que la CLI. [Présentation et captures](docs/DASHBOARD.md) · [Démonstration](docs/USER_GUIDE.md#démonstration-du-tableau-de-bord) · [API](docs/API_REFERENCE.md)
 
 Depuis la racine, après l’installation du venv, démarrer l’API dans un terminal PowerShell.
 
@@ -22,7 +22,9 @@ npm.cmd ci
 npm.cmd run dev
 ~~~
 
-Ouvrir `http://127.0.0.1:5173`. Le diagnostic déterministe fonctionne sans clé. [Installation détaillée](docs/INSTALLATION.md) · [Docker](docs/DOCKER.md) · [Validation finale](docs/MILESTONES_11_12_FINAL_REPORT.md)
+Ouvrir `http://127.0.0.1:5173`. Le diagnostic déterministe fonctionne sans clé. Groq Free est l’unique fournisseur proposé pour le diagnostic assisté. [Installation détaillée](docs/INSTALLATION.md) · [Configurer Groq](docs/LLM_PROVIDERS.md) · [Docker](docs/DOCKER.md)
+
+[Validation v1.0.0](docs/MILESTONE_13_VALIDATION_REPORT.md) · [Captures et guide de présentation](docs/presentation/PRESENTATION_GUIDE.md) · [Changelog](CHANGELOG.md) · [Limites connues](docs/KNOWN_LIMITATIONS.md) · [Branches](docs/git-workflow.md)
 
 ## Démarrage rapide
 
@@ -35,6 +37,7 @@ python -m venv .venv
 $python = ".\.venv\Scripts\python.exe"
 & $python -m pip install -r requirements.lock
 & $python -m pip install --no-build-isolation --no-deps -e .
+& $python -m pip check
 & .\.venv\Scripts\testrepair.exe doctor
 ```
 
@@ -44,6 +47,7 @@ $python = ".\.venv\Scripts\python.exe"
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.lock
 .venv/bin/python -m pip install --no-build-isolation --no-deps -e .
+.venv/bin/python -m pip check
 .venv/bin/testrepair doctor
 ```
 
@@ -75,7 +79,7 @@ testrepair report --results results/demo-v1 --labels evaluation/labels.json --ou
 
 `testrepair diagnose <id-analyse>` peut relire une exécution et la comparer à une base avec `--base-analysis-id <id-base>`. `testrepair report <id-analyse>` affiche le rapport complet et `--output-dir <dossier>` écrit le bundle Markdown et JSON. [Diagnostic des échecs](docs/FAILURE_DIAGNOSIS.md)
 
-Avec `--backend ai`, le diagnostic utilise les fournisseurs gratuits configurés parmi Groq, Gemini et OpenRouter ou le mode local Ollama. Le parcours déterministe reste utilisable sans clé. [Configurer les fournisseurs](docs/LLM_PROVIDERS.md)
+Avec `--backend ai`, le diagnostic Python peut demander un avis à Groq Free. Il s’appuie sur les preuves locales si Groq est indisponible ou si sa réponse ne peut pas être validée. [Configurer Groq](docs/LLM_PROVIDERS.md)
 
 ### Réparer un projet Python avec revue
 
@@ -93,7 +97,7 @@ Avec `--backend ai`, le diagnostic utilise les fournisseurs gratuits configurés
 
 - `scenarios/` regroupe les versions initiales et cibles, les exigences, les anciens tests et les fichiers modifiables pour S01 à S12.
 - `src/testrepair/pipeline/` reproduit l’échec, prépare le contexte, valide le diff proposé et relance pytest après application aux tests autorisés.
-- `src/testrepair/ai/` contient les prompts et le fournisseur simulé du benchmark, ainsi que les clients Groq, Gemini et OpenRouter du diagnostic.
+- `src/testrepair/ai/` contient les prompts, le simulateur du benchmark et l’intégration Groq. Les anciens adaptateurs restent couverts par les tests de compatibilité.
 - `contracts/` définit les échanges JSON. `evaluation/` et `handoff/partie-a/` fournissent les labels et références réservés à l’évaluation. [Architecture détaillée](docs/ARCHITECTURE.md) · [Contrats](contracts/README.md) · [Protocole d’évaluation](docs/evaluation-protocol.md)
 
 ## Campagne Groq

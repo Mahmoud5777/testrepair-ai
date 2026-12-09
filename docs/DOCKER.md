@@ -21,7 +21,21 @@ Nginx sert React et relaie `/api`, la santé et la documentation OpenAPI. L’AP
 
 L’image de l’API fournit Python et pytest, Git, un JDK 17, Maven et Gradle 8.10.2. Les bibliothèques Python du projet et les caches de build Java dépendent du projet. Pour les projets avec des dépendances supplémentaires, préparer une image dérivée ou des caches compatibles à partir d’un environnement de confiance. L’adaptateur Java utilise les caches hors ligne. Un venv Windows monté dans un conteneur Linux n’est pas réutilisable.
 
-Utiliser les paramètres du tableau de bord pour les clés ou fournir un fichier local optionnel `.env.docker` avec des variables d’environnement. Les variables effectives supplantent les réglages locaux. Les chemins de stockage et de configuration du conteneur sont définis par Compose. [Configuration des fournisseurs](LLM_PROVIDERS.md)
+Configurer Groq depuis **Paramètres** ou, pour un déploiement piloté par l’environnement, renseigner le bloc Groq dans le fichier local optionnel `.env.docker`. Définir `GROQ_API_KEY` et confirmer le plan gratuit dans `TESTREPAIR_GROQ_FREE_TIER_CONFIRMED`. Les variables du conteneur ont priorité sur les réglages locaux. Les chemins de stockage et de configuration du conteneur sont définis par Compose. [Configuration Groq](LLM_PROVIDERS.md) · [Variables d’exemple](../.env.example)
+
+## Recréer les conteneurs
+
+Avec le même nom de projet Compose, vérifier la santé avant et après la recréation. Rechercher un identifiant d’analyse existant dans **Historique**, puis télécharger un artefact enregistré.
+
+~~~powershell
+docker compose ps
+docker compose stop --timeout 30
+docker compose up --force-recreate --wait
+Invoke-RestMethod 'http://127.0.0.1:8080/healthz'
+docker compose exec -T api testrepair history --json
+~~~
+
+Utiliser `TESTREPAIR_DOCKER_PORT` dans l’URL lorsque le port diffère de 8080. Pour conserver la configuration et les analyses lors d’un arrêt, utiliser `docker compose down`. [Résultat de recréation v1.0.0](MILESTONE_13_VALIDATION_REPORT.md)
 
 ## Périmètre de sécurité
 
