@@ -1,5 +1,5 @@
 import { AlertCircle, ArrowLeft, ArrowRight, LoaderCircle, Trash2 } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { HistoryRow, Status } from "./types";
 
@@ -68,16 +68,18 @@ export function Empty({ title, description, action }: { title: string; descripti
 export function Confirmation({ title, description, action, children, busy, close, confirm }:
   { title: string; description: string; action: string; children?: ReactNode; busy?: boolean; close: () => void; confirm: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const descriptionId = useId();
   useEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
     return () => { if (dialog?.open) dialog.close(); };
   }, []);
-  return <dialog className="confirmation" ref={ref} aria-labelledby="confirm-title" onCancel={(event) => {
+  return <dialog className="confirmation" ref={ref} aria-labelledby={titleId} aria-describedby={descriptionId} aria-busy={busy} onCancel={(event) => {
     event.preventDefault();
     if (!busy) close();
   }}>
-    <h2 id="confirm-title">{title}</h2><p>{description}</p>{children}
+    <h2 id={titleId}>{title}</h2><p id={descriptionId}>{description}</p>{children}
     <div className="dialog-actions">
       <button type="button" className="button secondary" disabled={busy} autoFocus onClick={close}>Annuler</button>
       <button type="button" className="button primary" disabled={busy} onClick={confirm}>{busy ? "En cours…" : action}</button>
@@ -95,9 +97,13 @@ export function duration(seconds: number | null | undefined) {
   return Math.floor(seconds / 60) + " min " + Math.floor(seconds % 60) + " s";
 }
 
+export function TableScroll({ name, children }: { name: string; children: ReactNode }) {
+  return <div className="table-wrap" tabIndex={0} role="region" aria-label={name}>{children}</div>;
+}
+
 export function AnalysisTable({ rows, actions = false, onDelete }: { rows: HistoryRow[]; actions?: boolean; onDelete?: (row: HistoryRow) => void }) {
   if (!rows.length) return <Empty title="Aucune analyse à afficher" />;
-  return <div className="table-wrap" tabIndex={0} role="region" aria-label="Tableau des analyses"><table>
+  return <TableScroll name="Tableau des analyses"><table>
     <thead><tr><th>Projet</th><th>État</th><th>Tests</th><th>Diagnostic</th><th>Créée le</th>{actions && <th>Rapport</th>}{onDelete && <th>Supprimer</th>}</tr></thead>
     <tbody>{rows.map((row) => <tr key={row.id}>
       <td><Link className="row-link" to={"/analyses/" + row.id}>{row.project.name}</Link><small>{row.project.language ? label(row.project.language) : "Projet externe"}</small></td>
@@ -109,7 +115,7 @@ export function AnalysisTable({ rows, actions = false, onDelete }: { rows: Histo
       {onDelete && <td><button type="button" className="button secondary icon" disabled={isActive(row)}
         aria-label={"Supprimer l’analyse de " + row.project.name} onClick={() => onDelete(row)}><Trash2 size={16} /></button></td>}
     </tr>)}</tbody>
-  </table></div>;
+  </table></TableScroll>;
 }
 
 export function Pagination({ total, limit, offset, turn }: { total: number; limit: number; offset: number; turn: (offset: number) => void }) {

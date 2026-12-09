@@ -24,8 +24,6 @@ export default defineConfig({
         TESTREPAIR_CONFIG_DIR: join(root, "config"),
         TESTREPAIR_STORAGE_DIR: join(root, "store"),
         GIT_CEILING_DIRECTORIES: root,
-        TESTREPAIR_PROVIDER_ORDER: "",
-        GROQ_API_KEY: "", GEMINI_API_KEY: "", OPENROUTER_API_KEY: "", TESTREPAIR_API_KEY: "",
         TESTREPAIR_API_HOST: "127.0.0.1",
       },
       timeout: 45_000,

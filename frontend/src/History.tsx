@@ -1,8 +1,8 @@
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Search } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { submit, useResource } from "./api";
-import { AnalysisTable, Confirmation, Empty, ErrorMessage, formatDate, label, Loading, PageTitle, Pagination } from "./components";
+import { AnalysisTable, Confirmation, Empty, ErrorMessage, formatDate, label, Loading, PageTitle, Pagination, TableScroll } from "./components";
 import type { HistoryRow, Page, Project } from "./types";
 
 const limit = 20;
@@ -73,8 +73,8 @@ export function HistoryPage() {
       <SelectFilter labelText="Résultat d’exécution" name="execution_status" values={results} query={query} />
       <label>Depuis<input name="since" type="date" defaultValue={query.get("since") ?? ""} /></label>
       <label>Jusqu’au<input name="until" type="date" defaultValue={query.get("until") ?? ""} /></label>
-      <div className="wide button-row"><button className="button primary" type="submit">Filtrer</button>
-        {query.size > 0 && <Link className="button quiet" to="/history">Réinitialiser</Link>}
+      <div className="wide button-row"><button className="button primary" type="submit"><Search size={17} /> Filtrer</button>
+        {filtersKey.size > 0 && <Link className="button quiet" to="/history">Réinitialiser</Link>}
       </div>
     </form>
     {notice && <p className="notice success" role="status">{notice}</p>}
@@ -82,7 +82,9 @@ export function HistoryPage() {
     {page.error && <ErrorMessage message={page.error} retry={() => setRevision(revision + 1)} />}
     {page.data && <section className="panel">
       <div className="section-head"><h2>Analyses enregistrées</h2><span className="muted">{page.data.total}</span></div>
-      <AnalysisTable rows={page.data.items} actions onDelete={(row) => { setDeletion(row); setError(""); setNotice(""); }} />
+      {!page.data.items.length && filtersKey.size > 0
+        ? <Empty title="Aucun résultat pour ces filtres" action={<Link className="minimal-link" to="/history">Réinitialiser les filtres</Link>} />
+        : <AnalysisTable rows={page.data.items} actions onDelete={(row) => { setDeletion(row); setError(""); setNotice(""); }} />}
       <Pagination total={page.data.total} limit={limit} offset={page.data.offset} turn={turn} />
     </section>}
     {deletion && <Confirmation title="Supprimer cette analyse ?" description={"Les résultats et artefacts enregistrés de " + deletion.project.name + " seront supprimés."}
@@ -108,7 +110,7 @@ export function ProjectsPage() {
     {page.error && <ErrorMessage message={page.error} retry={() => setRevision(revision + 1)} />}
     {page.data && <section className="panel">
       <div className="section-head"><h2>Projets enregistrés</h2><span className="muted">{page.data.total}</span></div>
-      {page.data.items.length ? <div className="table-wrap"><table>
+      {page.data.items.length ? <TableScroll name="Tableau des projets"><table>
         <thead><tr><th>Projet et emplacement</th><th>Langage</th><th>Framework</th><th>Dernière analyse</th><th>Commit</th><th>Historique</th></tr></thead>
         <tbody>{page.data.items.map((project) => <tr key={project.id}>
           <td><strong>{project.name}</strong><small><code>{project.local_path}</code></small></td>
@@ -117,7 +119,7 @@ export function ProjectsPage() {
           <td><code title={project.last_commit ?? undefined}>{project.last_commit?.slice(0, 12) ?? "—"}</code></td>
           <td><Link className="minimal-link" to={"/history?project_id=" + project.id} aria-label={"Historique de " + project.name}>Analyses <ArrowUpRight size={15} /></Link></td>
         </tr>)}</tbody>
-      </table></div> : <Empty title="Aucun projet enregistré" action={<Link className="button secondary" to="/new">Détecter un projet</Link>} />}
+      </table></TableScroll> : <Empty title="Aucun projet enregistré" action={<Link className="button secondary" to="/new">Détecter un projet</Link>} />}
       <Pagination total={page.data.total} limit={limit} offset={offset} turn={setOffset} />
     </section>}
   </>;

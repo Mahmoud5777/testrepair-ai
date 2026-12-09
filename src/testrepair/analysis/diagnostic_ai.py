@@ -226,6 +226,7 @@ def _attempt(
 def ask_advisor(
     store: AnalysisStore, analysis_id: str, cases: list[dict], *,
     provider: AIProvider | None, model: str | None, timeout: float, retries: int = 0, failover: str = "sequential",
+    active_provider: str | None = None,
 ) -> Advice:
     if not cases:
         return Advice({}, "no_failures")
@@ -241,6 +242,11 @@ def ask_advisor(
         order = configuration.order
     except ProviderError as exc:
         return Advice({}, "unavailable", fallback_reason=exc.reason)
+
+    if active_provider is not None:
+        if active_provider not in order:
+            return Advice({}, "unavailable", fallback_reason="provider_disabled")
+        order = (active_provider,)
 
     redact = SecretRedactor(extra_secrets=configuration.secrets)
     skipped = {}

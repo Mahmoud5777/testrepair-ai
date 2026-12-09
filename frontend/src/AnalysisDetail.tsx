@@ -81,6 +81,10 @@ function Detail({ id, view }: { id: string; view?: string }) {
   const current = status.data ?? data;
   const cancelable = current?.activity && ["analyze", "validate"].includes(current.activity.task) && active &&
     current.activity.state !== "cancelling";
+  const activityError = current?.activity?.error;
+  const initialTestsFailed = current?.status === "completed" && data?.test_executions.some(
+    (execution) => execution.phase === "head" && execution.status === "failed",
+  );
   return <>
     <Link className="minimal-link back-link" to="/history"><ArrowLeft size={16} /> Historique</Link>
     <PageTitle title={data?.project.name ?? "Analyse"} description={data?.project.local_path}
@@ -97,7 +101,10 @@ function Detail({ id, view }: { id: string; view?: string }) {
         label: "Annuler l’opération",
       })}>Demander l’annulation</button>}
     </div>}
-    {(current?.activity?.error || current?.error) && <ErrorMessage message={current?.activity?.error || current?.error || ""} />}
+    {activityError && <ErrorMessage message={activityError} />}
+    {!activityError && current?.error && (initialTestsFailed
+      ? <p className="notice" role="status">Des tests ont échoué lors de l’exécution initiale.</p>
+      : <ErrorMessage message={current.error} />)}
     {notice && <p className="notice success" role="status">{notice}</p>}
     {data && <>
       <nav className="subnav" aria-label="Détail de l’analyse">{tabs.map(([suffix, name]) =>

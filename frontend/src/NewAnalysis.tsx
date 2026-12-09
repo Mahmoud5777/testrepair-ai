@@ -126,8 +126,10 @@ export function NewAnalysis() {
               <label>Délai maximum (s)<input name="timeout" type="number" min="1" max="7200" placeholder="Valeur des paramètres" /></label>
               <label>Conservation de la copie<select name="retention"><option value="">Selon les paramètres</option><option value="keep">Conserver</option><option value="remove">Supprimer après les tests</option></select></label>
               <label>Diagnostic<select name="backend">
-                <option value="deterministic">Déterministe local</option><option value="ai">IA avec les fournisseurs configurés</option>
-              </select><small>Le mode IA peut transmettre des extraits du projet aux fournisseurs activés.</small></label>
+                <option value="deterministic">Déterministe local</option>
+                {!java && <option value="ai">Diagnostic assisté par Groq</option>}
+              </select><small>{java ? "Le diagnostic JUnit utilise les preuves locales." :
+                "Le mode IA transmet à Groq des catégories d’échec et des identifiants de preuve."}</small></label>
               <label className="check wide"><input name="propose" type="checkbox" defaultChecked /> Proposer un correctif si les preuves le permettent</label>
               <label className="check wide trust"><input name="trust" type="checkbox" required />
                 <span>J’autorise l’exécution du code de ce projet.<small>Les tests conservent les permissions du processus TestRepair.</small></span>

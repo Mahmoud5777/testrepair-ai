@@ -11,6 +11,7 @@ from testrepair.redaction import SecretRedactor
 
 
 GROQ_BASE_URL = "https://api.groq.com/openai/v1"
+ACTIVE_PROVIDER = "groq"
 DEFAULT_MODELS = {
     "groq": "openai/gpt-oss-20b",
     "gemini": "gemini-3.1-flash-lite",

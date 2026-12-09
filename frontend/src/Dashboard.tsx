@@ -24,7 +24,7 @@ export function DashboardPage() {
 }
 
 function DashboardContent({ data, running }: { data: Dashboard; running: number }) {
-  const categories = Object.entries(data.diagnoses).filter(([, count]) => count > 0);
+  const categories = Object.entries(data.diagnoses).filter(([, count]) => count > 0).sort(([, a], [, b]) => b - a);
   const diagnosisCount = categories.reduce((total, [, count]) => total + count, 0);
   const rate = data.repair_success_rate == null ? "—" : new Intl.NumberFormat("fr-FR", {
     style: "percent", maximumFractionDigits: 1,
@@ -37,7 +37,7 @@ function DashboardContent({ data, running }: { data: Dashboard; running: number 
       <Metric label="En cours" value={running} tone="active" />
     </section>
     <div className="dashboard-grid">
-      <section className="panel">
+      <section className="panel dashboard-activity">
         <div className="section-head"><h2>Activité récente</h2>
           <Link to="/history" className="minimal-link">Historique <ArrowUpRight size={16} /></Link>
         </div>
@@ -46,9 +46,12 @@ function DashboardContent({ data, running }: { data: Dashboard; running: number 
             action={<Link className="button secondary" to="/new">Détecter un projet</Link>} />}
       </section>
       <section className="panel">
-        <div className="section-head"><h2>Diagnostics</h2></div>
+        <div className="section-head"><h2>Diagnostics</h2>{diagnosisCount > 0 && <span className="muted">{diagnosisCount} au total</span>}</div>
         {categories.length ? <ul className="distribution">{categories.map(([category, count]) =>
-          <li key={category}><div><span>{label(category)}</span><b>{count}</b></div>
+          <li key={category}><div>
+            <Link className="row-link" to={"/history?category=" + encodeURIComponent(category)}>{label(category)}</Link>
+            <span><strong>{count}</strong> <small>({new Intl.NumberFormat("fr-FR", { style: "percent" }).format(count / diagnosisCount)})</small></span>
+          </div>
             <div aria-hidden="true" className="bar"><span style={{ inlineSize: (100 * count / diagnosisCount) + "%" }} /></div>
           </li>)}</ul> : <Empty title="Aucun diagnostic enregistré" />}
       </section>
@@ -67,7 +70,7 @@ function DashboardContent({ data, running }: { data: Dashboard; running: number 
           <div key={provider}><dt>{label(provider)}</dt><dd>{calls} appels · {errors} erreurs</dd></div>
         )}</dl> : <Empty title="Aucun appel enregistré" />}
       </section>
-      <section className="panel">
+      <section className="panel dashboard-projects">
         <div className="section-head"><h2>Projets récents</h2>
           <Link to="/projects" className="minimal-link">Projets <ArrowUpRight size={16} /></Link>
         </div>

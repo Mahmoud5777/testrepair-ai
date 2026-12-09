@@ -5,6 +5,7 @@ import os
 import shutil
 from io import BytesIO
 from time import monotonic, sleep
+from urllib.error import HTTPError
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,6 +14,7 @@ from examples.dashboard_demo import make_project
 from testrepair.ai import http_transport
 from testrepair.ai.configuration import DEFAULT_MODELS
 from testrepair.api.server import create_app
+from testrepair.cli import main
 from testrepair.persistence import AnalysisStore
 
 
@@ -237,6 +239,62 @@ def test_llm_configuration_masking_policy_and_explicit_mocked_probe(tmp_path, mo
     assert "fixture-never-written" not in (config / ".env.providers").read_text()
     assert secret.encode() not in (storage / "testrepair.db").read_bytes()
     assert secret not in caplog.text
+
+
+def test_release_uses_groq_only_for_api_and_cli_even_with_legacy_credentials(tmp_path, monkeypatch, capsys, caplog):
+    project = make_project(tmp_path / "project")
+    storage = tmp_path / "store"
+    secret = "fixture-private-groq-key"
+    monkeypatch.setenv("TESTREPAIR_PROVIDER_ORDER", "gemini,groq,openrouter,ollama")
+    monkeypatch.setenv("GEMINI_API_KEY", "fixture-private-gemini-key")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "fixture-private-openrouter-key")
+    monkeypatch.setenv("TESTREPAIR_GEMINI_FREE_TIER_CONFIRMED", "true")
+    monkeypatch.setenv("TESTREPAIR_OLLAMA_MODEL", "fixture-model")
+    monkeypatch.setenv("GROQ_API_KEY", secret)
+    monkeypatch.setenv("TESTREPAIR_GROQ_FREE_TIER_CONFIRMED", "true")
+    monkeypatch.setenv("TESTREPAIR_PROVIDER_FAILOVER", "first")
+    calls = []
+    failure = (401, "invalid_api_key")
+
+    def failing_http(request, *, timeout):
+        assert request.host == "api.groq.com"
+        calls.append(request.host)
+        if failure is None:
+            raise TimeoutError(secret)
+        status, code = failure
+        body = json.dumps({"error": {"code": code, "message": secret}}).encode()
+        raise HTTPError(request.full_url, status, secret, {}, BytesIO(body))
+
+    monkeypatch.setattr(http_transport, "open_request", failing_http)
+    with client(storage) as api:
+        settings = payload(api.get("/api/settings/llm"))
+        assert [provider["name"] for provider in settings["providers"] if provider["enabled"]] == ["groq"]
+        for name in ("gemini", "openrouter"):
+            assert api.post("/api/settings/llm/test", json={"provider": name, "confirm": True}).status_code == 422
+        assert calls == []
+        path = start(api, project, backend="ai")
+        finished(api, path)
+        report = payload(api.get(path + "/report"))
+        assert report["diagnosis"]["advisor"]["fallback_reason"] == "authentication_error"
+        assert report["diagnosis"]["diagnostics"]
+        assert [entry["provider"] for entry in report["llm_calls"]] == ["groq"]
+        assert len(calls) == 1 and secret not in json.dumps(report)
+
+        for failure, reason in [
+            ((401, "invalid_api_key"), "authentication_error"), ((429, "rate_limit"), "rate_limit"),
+            ((429, "insufficient_quota"), "quota_exhausted"), (None, "timeout"), ((503, "busy"), "provider_unavailable"),
+        ]:
+            result = api.post("/api/settings/llm/test", json={"provider": "groq", "confirm": True})
+            assert payload(result)["reason"] == reason and secret not in result.text
+    identifier = path.rsplit("/", 1)[1]
+    assert main(["diagnose", identifier, "--backend", "ai", "--storage-dir", str(storage)]) == 0
+    output = capsys.readouterr().out
+    report = json.loads(output)
+    assert report["advisor"]["fallback_reason"] == "provider_unavailable"
+    assert [attempt["provider"] for attempt in report["advisor"]["attempts"]] == ["groq"]
+    assert len(calls) == 7
+    assert secret not in output and secret not in caplog.text
+    assert secret.encode() not in (storage / "testrepair.db").read_bytes()
 
 
 def test_cancellation_is_persisted(tmp_path):

@@ -1,6 +1,6 @@
 import { Download } from "lucide-react";
 import { useResource } from "./api";
-import { duration, Empty, ErrorMessage, formatDate, label, Loading, Pill } from "./components";
+import { duration, Empty, ErrorMessage, formatDate, label, Loading, Pill, TableScroll } from "./components";
 import type { Analysis, DiagnosisReport, RepairReport, TestCase } from "./types";
 
 export function ExecutionView({ analysis }: { analysis: Analysis }) {
@@ -52,7 +52,7 @@ export function ExecutionView({ analysis }: { analysis: Analysis }) {
 
 export function TestCases({ cases }: { cases: TestCase[] }) {
   if (!cases.length) return <Empty title="Aucun résultat individuel" />;
-  return <div className="table-wrap"><table>
+  return <TableScroll name="Tableau des résultats de test"><table>
     <thead><tr><th>Test</th><th>Résultat</th><th>Durée</th></tr></thead>
     <tbody>{cases.map((item, index) => <tr key={item.id ?? index}>
       <td>{item.error || item.stack_trace ? <details><summary><code>{item.name}</code></summary>
@@ -62,7 +62,7 @@ export function TestCases({ cases }: { cases: TestCase[] }) {
       {item.classname && <small>{item.classname}</small>}</td>
       <td><Pill status={item.status} /></td><td className="date">{duration(item.duration_seconds)}</td>
     </tr>)}</tbody>
-  </table></div>;
+  </table></TableScroll>;
 }
 
 export function DiagnosisView({ analysis }: { analysis: Analysis }) {
@@ -146,13 +146,13 @@ export function ReportView({ analysis, path, revision }: { analysis: Analysis; p
     </section>
     <section className="panel">
       <div className="section-head"><h2>Artefacts</h2></div>
-      {analysis.artifacts.length ? <div className="table-wrap"><table>
+      {analysis.artifacts.length ? <TableScroll name="Tableau des artefacts"><table>
         <thead><tr><th>Fichier</th><th>Type</th><th>Taille</th></tr></thead>
         <tbody>{analysis.artifacts.map((artifact) => <tr key={artifact.id}>
           <td><a className="minimal-link" href={path + "/artifacts/" + artifact.id}><Download size={16} /> {artifact.filename}</a></td>
           <td>{label(artifact.kind)}</td><td>{artifact.size_bytes.toLocaleString("fr-FR")} octets</td>
         </tr>)}</tbody>
-      </table></div> : <Empty title="Aucun artefact enregistré" />}
+      </table></TableScroll> : <Empty title="Aucun artefact enregistré" />}
     </section>
   </div>;
 }

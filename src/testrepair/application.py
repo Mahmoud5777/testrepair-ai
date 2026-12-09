@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from .ai.configuration import ACTIVE_PROVIDER
 from .analysis.diagnostic_service import DiagnosticService
 from .persistence import AnalysisStore
 from .pipeline.control import checkpoint, progress
@@ -11,7 +12,7 @@ from .repair.service import RepairService
 
 def diagnose_analysis(analysis_id: str, *, storage_dir: Path | None = None, **options) -> dict:
     with AnalysisStore(storage_dir, redact=execution_redactor()) as store:
-        return DiagnosticService(store).diagnose(analysis_id, **options)
+        return DiagnosticService(store, active_provider=ACTIVE_PROVIDER).diagnose(analysis_id, **options)
 
 
 def run_analysis(

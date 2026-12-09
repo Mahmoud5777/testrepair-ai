@@ -11,7 +11,7 @@ from pathlib import Path
 
 from packaging.requirements import Requirement
 
-from .ai.configuration import DEFAULT_MODELS, ProviderConfiguration, provider_redactor
+from .ai.configuration import ACTIVE_PROVIDER, ProviderConfiguration, provider_redactor
 from .ai.provider import ProviderError
 from .analysis.git_analyzer import _git_executable
 from .analysis.project_detector import ProjectDetector
@@ -135,28 +135,22 @@ def _directory(path: Path, *, stored: bool = False) -> dict:
 def _providers() -> dict:
     try:
         configuration = ProviderConfiguration()
-        order = configuration.order
+        enabled = ACTIVE_PROVIDER in configuration.order
     except ProviderError:
         return _item("WARNING", "Provider configuration could not be read or is invalid.", providers={})
-    providers = {}
-    for name in (*DEFAULT_MODELS, "ollama"):
-        if name not in order:
-            providers[name] = _item("NOT CONFIGURED", "Disabled.", connectivity="not_checked")
-            continue
+    if enabled:
         try:
-            model = configuration.model(name)
-            if name != "ollama":
-                configuration.credentials(name)
+            model = configuration.model(ACTIVE_PROVIDER)
+            configuration.credentials(ACTIVE_PROVIDER)
         except ProviderError as error:
-            configured = error.reason not in {"missing_credentials", "invalid_local_model"}
-            providers[name] = _item("WARNING" if configured else "NOT CONFIGURED",
-                                    "Local configuration check did not pass.", reason=error.reason, connectivity="not_checked")
+            status = "NOT CONFIGURED" if error.reason == "missing_credentials" else "WARNING"
+            groq = _item(status, "Local configuration check did not pass.", reason=error.reason, connectivity="not_checked")
         else:
-            providers[name] = _item("OK", "Local configuration passed. Connectivity was not tested.", model=model,
-                                    connectivity="not_checked")
-    statuses = {entry["status"] for entry in providers.values()}
-    status = "WARNING" if "WARNING" in statuses else "OK" if "OK" in statuses else "NOT CONFIGURED"
-    return _item(status, "Configuration only. Deterministic diagnosis is available offline.", order=list(order), providers=providers)
+            groq = _item("OK", "Local configuration passed. Connectivity was not tested.", model=model, connectivity="not_checked")
+    else:
+        groq = _item("NOT CONFIGURED", "Groq is disabled.", connectivity="not_checked")
+    return _item(groq["status"], "Configuration only. Deterministic diagnosis is available offline.",
+                 order=[ACTIVE_PROVIDER] if enabled else [], providers={ACTIVE_PROVIDER: groq})
 
 
 def doctor(project_path: Path | None = None, *, directory: Path | None = None) -> dict:

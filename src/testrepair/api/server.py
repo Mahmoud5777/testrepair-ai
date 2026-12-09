@@ -18,8 +18,8 @@ from starlette.exceptions import HTTPException
 from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from testrepair.ai.configuration import DEFAULT_MODELS, ProviderConfiguration, save_provider_settings
-from testrepair.ai.free_providers import PROVIDERS
+from testrepair.ai.configuration import ACTIVE_PROVIDER, DEFAULT_MODELS, ProviderConfiguration, save_provider_settings
+from testrepair.ai.free_providers import GroqProvider
 from testrepair.ai.provider import ProviderError
 from testrepair.analysis.diagnostic_service import DiagnosticService
 from testrepair.analysis.git_analyzer import GitAnalyzer
@@ -315,13 +315,17 @@ def dashboard(request: Request):
 
 def _settings(store: AnalysisStore):
     configuration = ProviderConfiguration()
+    providers = [configuration.public_settings(name) for name in DEFAULT_MODELS]
+    for provider in providers:
+        if provider["name"] != ACTIVE_PROVIDER:
+            provider.update(enabled=False, state="provider_disabled")
     return {
-        "providers": [configuration.public_settings(name) for name in DEFAULT_MODELS],
+        "providers": providers,
         "order": configuration.order, "runtime": load_runtime_settings(), "active_storage": str(store.directory),
         "overrides": [name for name in (
             "TESTREPAIR_STORAGE_DIR", "TESTREPAIR_PROVIDER_ORDER", "TESTREPAIR_TEST_TIMEOUT",
             "TESTREPAIR_PROVIDER_TIMEOUT", "TESTREPAIR_PROVIDER_RETRIES", "TESTREPAIR_PROVIDER_FAILOVER",
-            "TESTREPAIR_KEEP_WORKSPACE",
+            "TESTREPAIR_KEEP_WORKSPACE", "GROQ_API_KEY", "TESTREPAIR_GROQ_MODEL", "TESTREPAIR_GROQ_FREE_TIER_CONFIRMED",
         ) if name in os.environ],
         "docker": doctor(directory=store.directory)["checks"]["docker"],
     }
@@ -360,12 +364,14 @@ def update_settings(body: s.SettingsInput, request: Request):
 
 @router.post("/settings/llm/test", response_model=s.ConnectionTest)
 def test_connection(body: s.ProbeInput):
+    if body.provider != ACTIVE_PROVIDER:
+        raise HTTPException(422, "Groq is the only supported provider.")
     if not _probe_lock.acquire(blocking=False):
         raise Conflict("A provider connection test is already running.")
     started = perf_counter()
     model = None
     try:
-        provider = PROVIDERS[body.provider](ProviderConfiguration())
+        provider = GroqProvider(ProviderConfiguration())
         model = provider.model_id
         response = provider.generate("Return a JSON object with the single field status set to ok.",
                                      timeout=load_runtime_settings().provider_timeout)

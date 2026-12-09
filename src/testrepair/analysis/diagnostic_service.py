@@ -259,9 +259,12 @@ def _requirement_context(inputs: SavedInputs | None) -> dict:
 
 
 class DiagnosticService:
-    def __init__(self, store: AnalysisStore, *, provider: AIProvider | None = None) -> None:
+    def __init__(
+        self, store: AnalysisStore, *, provider: AIProvider | None = None, active_provider: str | None = None,
+    ) -> None:
         self.store = store
         self.provider = provider
+        self.active_provider = active_provider
 
     def diagnose(
         self, analysis_id: str, *, execution_id: int | None = None,
@@ -311,7 +314,8 @@ class DiagnosticService:
             advice = (
                 Advice({}, "not_applicable") if external_java or (results and not anonymous)
                 else ask_advisor(self.store, analysis_id, anonymous, provider=self.provider, model=model,
-                                 timeout=ai_timeout, retries=ai_retries, failover=failover)
+                                 timeout=ai_timeout, retries=ai_retries, failover=failover,
+                                 active_provider=self.active_provider)
             )
         now = datetime.now(UTC)
         diagnoses = [
