@@ -7,15 +7,21 @@ from uuid import uuid4
 
 from contracts.models import AnalysisRecord, ModelSettings, RepairContext, RunResult
 
+from testrepair.redaction import SecretRedactor
+
 
 def write_json(path: Path, data: dict) -> None:
     temporary = path.with_name(f".{path.name}.{uuid4().hex}.tmp")
     try:
-        content = json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False)
+        content = json.dumps(SecretRedactor().value(data), ensure_ascii=False, indent=2, allow_nan=False)
         temporary.write_text(content + "\n", encoding="utf-8", newline="\n")
         temporary.replace(path)
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def write_text(path: Path, text: str) -> None:
+    path.write_text(SecretRedactor().text(text), encoding="utf-8", newline="\n")
 
 
 def save_analysis(

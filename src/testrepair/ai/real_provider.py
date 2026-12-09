@@ -9,16 +9,19 @@ import time
 from datetime import timezone
 from email.utils import parsedate_to_datetime
 from http.client import HTTPException
-from urllib import error, parse, request
+from urllib import error, request
 
-from .provider import AIProvider, ProviderError, ProviderResponse, redact_secrets
+from testrepair.redaction import SecretRedactor
+
+from . import http_transport
+from .configuration import DEFAULT_MODELS, GROQ_BASE_URL, ProviderConfiguration
+from .provider import AIProvider, ProviderError, ProviderResponse
 from .response_parser import proposal_json_schema
 
 _FORMATS = ("json_schema", "json_object", "none")
-_GROQ_GPT_OSS_20B = "openai/gpt-oss-20b"
+_GROQ_GPT_OSS_20B = DEFAULT_MODELS["groq"]
 _GROQ_STRICT_MODELS = {_GROQ_GPT_OSS_20B, "openai/gpt-oss-120b"}
 _TRANSIENT_HTTP = {429, 500, 502, 503, 504}
-_QUOTA_CODES = {"insufficient_quota", "billing_hard_limit_reached"}
 _FORMAT_CODES = {"json_validate_failed", "json_generation_failed"}
 _MAX_RETRY_WAIT = 15
 _GENERATION_ERROR = re.compile(
@@ -109,44 +112,32 @@ def _format_failure(details: dict) -> bool:
 
 
 class OpenAICompatibleProvider(AIProvider):
-    """Bound format fallback and transient retries to one request budget."""
+    """The historical benchmark client for Groq's free-tier Chat Completions."""
+
+    provider_name = "groq"
 
     def __init__(
         self, *, api_key: str | None = None, model: str | None = None,
         base_url: str | None = None, temperature: float = 0.0,
         response_format: str | None = None,
     ):
-        self._model = model or os.getenv("TESTREPAIR_MODEL") or "gpt-4o-mini"
-        self.base_url = (
-            base_url or os.getenv("TESTREPAIR_BASE_URL") or "https://api.openai.com/v1"
-        ).rstrip("/")
-        try:
-            endpoint = parse.urlsplit(self.base_url)
-            hostname = endpoint.hostname
-            secure = endpoint.scheme == "https" or (
-                endpoint.scheme == "http" and hostname in {"localhost", "127.0.0.1", "::1"}
+        if (base_url or os.getenv("TESTREPAIR_BASE_URL") or GROQ_BASE_URL).rstrip("/") != GROQ_BASE_URL:
+            raise ProviderError(
+                "Le benchmark IA utilise le point d’accès Groq officiel.",
+                reason="endpoint_not_allowed", retryable=False,
             )
-            if not secure or not hostname or endpoint.username or endpoint.query or endpoint.fragment:
-                raise ValueError
-            _ = endpoint.port
-        except ValueError:
-            raise ProviderError("URL de base du fournisseur invalide.", retryable=False) from None
-
-        self._groq = hostname == "api.groq.com"
-        default_key = {"api.groq.com": "GROQ_API_KEY", "api.openai.com": "OPENAI_API_KEY"}.get(hostname)
-        self.api_key = api_key or os.getenv("TESTREPAIR_API_KEY") or (
-            os.getenv(default_key) if default_key else None
-        )
-        if not self.api_key or not self.api_key.strip():
-            raise ProviderError("Identifiant API absent de l'environnement.", retryable=False)
+        configuration = ProviderConfiguration()
+        self._model = configuration.model("groq", model, legacy=True)
+        self.api_key = configuration.credentials("groq", legacy=True, explicit_key=api_key)
+        self.redactor = SecretRedactor(extra_secrets=(*configuration.secrets, self.api_key))
 
         mode = (response_format or os.getenv("TESTREPAIR_RESPONSE_FORMAT") or "auto").strip().lower()
         if mode not in {"auto", *_FORMATS}:
             raise ProviderError("TESTREPAIR_RESPONSE_FORMAT invalide.", retryable=False)
         if mode == "auto":
-            mode = "json_schema" if self._groq and self._model in _GROQ_STRICT_MODELS else "json_object"
+            mode = "json_schema" if self._model in _GROQ_STRICT_MODELS else "json_object"
         self._formats = _FORMATS[_FORMATS.index(mode):]
-        self._generation_options = _groq_generation_options(self._model) if self._groq else {}
+        self._generation_options = _groq_generation_options(self._model)
         self.temperature = temperature
 
     @property
@@ -166,7 +157,7 @@ class OpenAICompatibleProvider(AIProvider):
         if mode != "none":
             payload["response_format"] = _response_format(mode)
         req = request.Request(
-            self.base_url + "/chat/completions",
+            GROQ_BASE_URL + "/chat/completions",
             data=json.dumps(payload).encode("utf-8"),
             headers={"Content-Type": "application/json", "Accept": "application/json",
                      "User-Agent": "TestRepair-AI"},
@@ -174,7 +165,7 @@ class OpenAICompatibleProvider(AIProvider):
         )
         # urllib copies regular headers when following redirects.
         req.add_unredirected_header("Authorization", f"Bearer {self.api_key}")
-        with request.urlopen(req, timeout=timeout) as response:
+        with http_transport.open_request(req, timeout=timeout) as response:
             return response.read()
 
     def _http_details(self, exc: error.HTTPError) -> dict:
@@ -194,27 +185,30 @@ class OpenAICompatibleProvider(AIProvider):
         details = details if isinstance(details, dict) else {}
         nested_message = details.get("message")
         raw_message = nested_message if isinstance(nested_message, str) else body
-        message = redact_secrets(raw_message, self.api_key)
+        message = self.redactor.text(raw_message)
         headers = exc.headers
         retry_after = _retry_delay(
             headers.get("Retry-After") if headers else None,
-            message if self._groq and exc.code == 429 else "",
+            message if exc.code == 429 else "",
         )
-        info = {"status_code": exc.code, "message": message[:1000]}
+        info = {
+            "status_code": exc.code, "message": message[:1000],
+            "failure_reason": http_transport.failure_reason(exc.code, details),
+        }
         for key in ("code", "param", "failed_generation"):
             value = details.get(key) or data.get(key)
             if isinstance(value, str) and value:
                 name = {"code": "provider_code", "param": "parameter"}.get(key, key)
                 limit = 24000 if key == "failed_generation" else 120
-                info[name] = redact_secrets(value, self.api_key)[:limit]
+                info[name] = self.redactor.text(value)[:limit]
         if headers and (request_id := headers.get("x-request-id")):
-            info["request_id"] = redact_secrets(request_id, self.api_key)[:120]
+            info["request_id"] = self.redactor.text(request_id)[:120]
         if retry_after is not None:
             info["retry_after_seconds"] = retry_after
         return info
 
     def _decode(self, body: bytes, started: float, attempts: list[dict]) -> ProviderResponse:
-        metadata = {"requests": attempts}
+        metadata = {"provider": self.provider_name, "model": self.model_id, "requests": attempts}
         duration = time.perf_counter() - started
         try:
             data = json.loads(body)
@@ -224,7 +218,7 @@ class OpenAICompatibleProvider(AIProvider):
                 raise TypeError
         except (UnicodeError, ValueError, KeyError, IndexError, TypeError, RecursionError):
             return ProviderResponse(
-                redact_secrets(body.decode("utf-8", errors="replace"), self.api_key)[:24000],
+                self.redactor.text(body.decode("utf-8", errors="replace"))[:24000],
                 self.model_id, duration, metadata=metadata,
                 invalid_reason="Enveloppe Chat Completions invalide.",
             )
@@ -232,9 +226,9 @@ class OpenAICompatibleProvider(AIProvider):
         content = message.get("content")
         finish = choice.get("finish_reason")
         if isinstance(finish, str):
-            metadata["finish_reason"] = redact_secrets(finish, self.api_key)[:80]
+            metadata["finish_reason"] = self.redactor.text(finish)[:80]
         if isinstance(data.get("model"), str):
-            metadata["response_model"] = redact_secrets(data["model"], self.api_key)[:120]
+            metadata["response_model"] = self.redactor.text(data["model"])[:120]
         invalid = None
         if finish == "length":
             invalid = "Réponse tronquée par la limite de génération."
@@ -268,6 +262,7 @@ class OpenAICompatibleProvider(AIProvider):
             raise ProviderError("Délai fournisseur invalide.", retryable=False)
         started = time.perf_counter()
         attempts: list[dict] = []
+        metadata = {"provider": self.provider_name, "model": self.model_id, "requests": attempts}
         mode_index = 0
         retried = False
         while True:
@@ -275,25 +270,28 @@ class OpenAICompatibleProvider(AIProvider):
             if remaining <= 0:
                 raise ProviderError(
                     "Délai fournisseur dépassé.", kind="timeout", retryable=False,
-                    metadata={"requests": attempts},
+                    metadata=metadata,
                 )
             mode = self._formats[mode_index]
+            request_started = time.perf_counter()
             try:
                 body = self._send(prompt, mode, remaining)
             except error.HTTPError as exc:
                 details = self._http_details(exc)
+                details["duration_seconds"] = time.perf_counter() - request_started
                 attempts.append({"format": mode, **details})
                 if (
                     allow_retries and exc.code == 400
                     and mode_index + 1 < len(self._formats) and _format_failure(details)
                 ):
+                    attempts[-1]["failure_reason"] = "format_error"
                     mode_index += 1
                     continue
                 delay = details.get("retry_after_seconds", 1.0)
                 remaining = timeout - (time.perf_counter() - started)
                 if (
                     allow_retries and not retried and exc.code in _TRANSIENT_HTTP
-                    and details.get("provider_code") not in _QUOTA_CODES
+                    and details["failure_reason"] not in {"quota_exhausted", "authentication_error"}
                     and delay <= _MAX_RETRY_WAIT and delay < remaining
                 ):
                     retried = True
@@ -302,24 +300,31 @@ class OpenAICompatibleProvider(AIProvider):
                 diagnostic = details["message"] or "réponse sans détail"
                 raise ProviderError(
                     f"Erreur HTTP fournisseur ({exc.code}) : {diagnostic}",
-                    retryable=False,
-                    metadata={"status_code": exc.code, "requests": attempts},
+                    reason=details["failure_reason"], retryable=False,
+                    metadata=metadata | {"status_code": exc.code},
                 ) from None
             except (OSError, HTTPException, ValueError) as exc:
                 reason = exc.reason if isinstance(exc, error.URLError) else exc
                 is_timeout = isinstance(reason, TimeoutError)
-                attempts.append({"format": mode, "transport_error": type(reason).__name__})
+                code = "timeout" if is_timeout else "network_error"
+                attempts.append({
+                    "format": mode, "transport_error": type(reason).__name__, "failure_reason": code,
+                    "duration_seconds": time.perf_counter() - request_started,
+                })
                 raise ProviderError(
                     "Délai fournisseur dépassé." if is_timeout else
                     f"Erreur de transport fournisseur ({type(reason).__name__}).",
-                    kind="timeout" if is_timeout else "provider_error", retryable=False,
-                    metadata={"requests": attempts},
+                    kind="timeout" if is_timeout else "provider_error", reason=code, retryable=False,
+                    metadata=metadata,
                 ) from None
 
-            attempts.append({"format": mode, "status_code": 200})
+            attempts.append({
+                "format": mode, "status_code": 200, "duration_seconds": time.perf_counter() - request_started,
+            })
             if time.perf_counter() - started >= timeout:
+                attempts[-1]["failure_reason"] = "timeout"
                 raise ProviderError(
                     "Délai fournisseur dépassé.", kind="timeout", retryable=False,
-                    metadata={"requests": attempts},
+                    metadata=metadata,
                 )
             return self._decode(body, started, attempts)

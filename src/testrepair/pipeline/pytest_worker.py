@@ -50,14 +50,14 @@ def main() -> int:
     sys.path.insert(0, str(workspace / "src"))
     sys.path.insert(0, str(workspace))
     recorder = Recorder()
-    exit_code = int(pytest.main(
-        [
-            "-c", str(config), f"--rootdir={workspace}", f"--confcutdir={workspace}",
-            f"--basetemp={workspace / '.pytest-tmp'}", "-p", "no:cacheprovider",
-            "-o", "python_files=test_*.py case_*.py", "--tb=short", "-q", "tests",
-        ],
-        plugins=[recorder],
-    ))
+    options = [
+        "-c", str(config), f"--rootdir={workspace}", f"--confcutdir={workspace}",
+        f"--basetemp={workspace / '.pytest-tmp'}", "-p", "no:cacheprovider",
+        "-o", "python_files=test_*.py case_*.py", "--tb=short", "-q", "tests",
+    ]
+    if len(sys.argv) > 2:
+        options.append(f"--junitxml={sys.argv[2]}")
+    exit_code = int(pytest.main(options, plugins=[recorder]))
     report_path.write_text(
         json.dumps(dict(summary=dict(exit_code=exit_code, **recorder.counts),
                         failures=recorder.failures, collected=recorder.collected), ensure_ascii=False),

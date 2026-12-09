@@ -4,6 +4,7 @@ import ast
 import re
 import subprocess
 from collections import Counter
+from collections.abc import Callable, Mapping
 from difflib import unified_diff
 from io import StringIO
 from pathlib import Path
@@ -25,7 +26,7 @@ class PatchError(ValueError):
 
 
 def _file_header(
-    lines: list[str], cursor: int, allowed: frozenset[str], language: TestLanguage = PYTHON,
+    lines: list[str], cursor: int, allowed: frozenset[str], valid_path: Callable[[str], bool],
 ) -> tuple[str, int]:
     git_header = None
     if lines[cursor].startswith("diff --git "):
@@ -36,7 +37,7 @@ def _file_header(
     if cursor + 1 >= len(lines) or not lines[cursor].startswith("--- a/"):
         raise PatchError("Expected an existing file in a unified diff")
     target = lines[cursor].removeprefix("--- a/")
-    if target not in allowed or not language.valid_test_path(target):
+    if target not in allowed or not valid_path(target):
         raise PatchError(f"Path is not an authorized test file: {target!r}")
     if git_header and git_header != f"diff --git a/{target} b/{target}":
         raise PatchError("The Git header must match the test path")
@@ -92,20 +93,17 @@ def _anchor(
 
 
 def _read_edits(
-    patch: str, workspace: Path, allowed: frozenset[str], *, recover_hunks: bool,
-    language: TestLanguage = PYTHON,
+    patch: str, allowed: frozenset[str], *, recover_hunks: bool,
+    read_original: Callable[[str], str], valid_path: Callable[[str], bool],
 ) -> dict[str, tuple[str, str]]:
     lines = patch.rstrip("\n").split("\n")
     edits = {}
     cursor = 0
     while cursor < len(lines):
-        target, cursor = _file_header(lines, cursor, allowed, language)
+        target, cursor = _file_header(lines, cursor, allowed, valid_path)
         if target in edits:
             raise PatchError(f"Repeated file in patch: {target!r}")
-        path = workspace / target
-        if not path.is_file() or path.is_symlink() or path.resolve() != path:
-            raise PatchError("Expected a regular test file inside the workspace")
-        original_text = path.read_bytes().decode("utf-8")
+        original_text = read_original(target)
         original = StringIO(original_text).readlines()
         updated: list[str] = []
         previous_end = 0
@@ -165,13 +163,28 @@ def _read_edits(
     return edits
 
 
-def _canonical_diff(edits: dict[str, tuple[str, str]]) -> str:
+def canonical_diff(edits: dict[str, tuple[str, str]]) -> str:
     parts = []
     for target, (old, new) in edits.items():
         for line in unified_diff(StringIO(old).readlines(), StringIO(new).readlines(),
                                  fromfile=f"a/{target}", tofile=f"b/{target}"):
             parts.append(line if line.endswith("\n") else f"{line}\n{NO_NEWLINE}\n")
     return "".join(parts)
+
+
+def _normalized_patch(patch: str) -> str:
+    patch = patch.replace("\r\n", "\n")
+    if not patch or len(patch.encode("utf-8")) > MAX_PATCH_BYTES or "\r" in patch or "\x00" in patch:
+        raise PatchError("Invalid or oversized patch")
+    if re.search(r"^\*\*\* ", patch, re.MULTILINE):
+        raise PatchError("Non-unified patch marker")
+    return patch
+
+
+def strict_patch_edits(patch: str, originals: Mapping[str, str]) -> dict[str, tuple[str, str]]:
+    """Parse a numbered diff against an allowlist of already verified file contents."""
+    return _read_edits(_normalized_patch(patch), frozenset(originals), recover_hunks=False,
+                       read_original=originals.__getitem__, valid_path=originals.__contains__)
 
 
 def _name(node: ast.AST) -> str:
@@ -340,19 +353,22 @@ def apply_test_patch(
     language: TestLanguage = PYTHON,
 ) -> str:
     """Apply a numbered diff. Manual archive replay may opt into hunk recovery."""
-    patch = patch.replace("\r\n", "\n")
-    if len(patch.encode("utf-8")) > MAX_PATCH_BYTES or "\r" in patch or "\x00" in patch:
-        raise PatchError("Invalid or oversized patch")
-    if re.search(r"^\*\*\* ", patch, re.MULTILINE):
-        raise PatchError("Non-unified patch marker")
     workspace = workspace.resolve()
-    edits = _read_edits(patch, workspace, allowed, recover_hunks=recover_hunks, language=language)
+
+    def read_original(target: str) -> str:
+        path = workspace / target
+        if not path.is_file() or path.is_symlink() or path.resolve() != path:
+            raise PatchError("Expected a regular test file inside the workspace")
+        return path.read_bytes().decode("utf-8")
+
+    edits = _read_edits(_normalized_patch(patch), allowed, recover_hunks=recover_hunks,
+                        read_original=read_original, valid_path=language.valid_test_path)
     context = language.prepare_checks(workspace)
     for old, new in edits.values():
         if old == new:
             raise PatchError("A file must contain an actual change")
         language.check_edit(old, new, context)
-    effective = _canonical_diff(edits)
+    effective = canonical_diff(edits)
     payload = effective.encode("utf-8")
     if len(payload) > MAX_PATCH_BYTES:
         raise PatchError("Oversized canonical patch")

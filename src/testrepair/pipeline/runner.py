@@ -14,6 +14,7 @@ from pathlib import Path
 from subprocess import SubprocessError
 from tempfile import TemporaryDirectory
 from time import perf_counter
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from contracts.models import (
@@ -26,10 +27,13 @@ from testrepair.ai.response_parser import validate_proposal
 from .git_diff import source_diff
 from .patch_guard import NUMBERED_HUNK_REQUIRED, PatchError, apply_test_patch
 from .languages import TestLanguage
-from .pytest_runner import PytestRun
-from .result_writer import save_analysis, save_result, write_json
+from .pytest_runner import PytestRun, run_pytest
+from .result_writer import save_analysis, save_result, write_json, write_text
 from .scenarios import SCENARIO_ID, Scenario, load_scenario
 from .workspace import write_files
+
+if TYPE_CHECKING:
+    from testrepair.persistence.benchmark import BenchmarkRecording
 
 RETRYABLE = {
     "invalid_response",
@@ -100,6 +104,7 @@ def _pytest_status(report: PytestRun) -> TechnicalStatus | None:
 def _correct_patch_format(
     initial: AnalysisRecord, context: RepairContext, settings: ModelSettings,
     workspace: Path, allowed: frozenset[str], evidence: Path, language: TestLanguage,
+    recording: "BenchmarkRecording | None",
 ) -> tuple[str | None, AnalysisRecord | None] | None:
     proposal = initial.proposal
     if proposal is None or proposal.patch is None:
@@ -115,6 +120,8 @@ def _correct_patch_format(
     analyze = partial(_ai_backend, format_prompt=build_format_correction_prompt(proposal, test_files))
     correction, status, error = _analyze(analyze, context, settings)
     save_analysis(directory, settings, context, correction, error)
+    if recording is not None:
+        recording.analysis_result(context, settings, correction, error, task="format_correction")
 
     applied = None
     try:
@@ -122,7 +129,7 @@ def _correct_patch_format(
             raise PatchError(error or "Format correction returned no proposal")
         candidate = correction.proposal
         if candidate.patch is not None:
-            (directory / "proposal.diff").write_text(candidate.patch, encoding="utf-8", newline="\n")
+            write_text(directory / "proposal.diff", candidate.patch)
         if replace(candidate, patch=proposal.patch) != proposal:
             raise PatchError("Format correction changed proposal fields outside the patch")
         if candidate.patch is None:
@@ -144,9 +151,21 @@ def _correct_patch_format(
     return applied, correction
 
 
+def _execute_tests(
+    scenario: Scenario, workspace: Path, evidence: Path, timeout: float,
+    recording: "BenchmarkRecording | None", phase: str, attempt: int = 1,
+) -> PytestRun:
+    if recording is None:
+        return scenario.language.run_tests(workspace, evidence, timeout)
+    report = run_pytest(workspace, evidence, timeout, junit_xml=True)
+    recording.execution(report, evidence, phase, attempt)
+    return report
+
+
 def _attempt(
     scenario: Scenario, diff: str, run_directory: Path, attempt: int,
     settings: ModelSettings, analyze: Analyzer, pytest_timeout: float,
+    recording: "BenchmarkRecording | None",
 ) -> tuple[RunResult, bool]:
     started = perf_counter()
     evidence = run_directory / f"attempt-{attempt}"
@@ -186,7 +205,8 @@ def _attempt(
         with TemporaryDirectory(prefix="testrepair-before-") as temp:
             workspace = Path(temp)
             write_files(workspace, files)
-            before = scenario.language.run_tests(workspace, evidence / "before", pytest_timeout)
+            before = _execute_tests(scenario, workspace, evidence / "before", pytest_timeout,
+                                    recording, "head", attempt)
         if status := _pytest_status(before):
             return finish(status, before.error)
         if before.passed:
@@ -199,6 +219,8 @@ def _attempt(
         )
         analysis, status, error = _analyze(analyze, context, settings)
         save_analysis(evidence, settings, context, analysis, error)
+        if recording is not None:
+            recording.analysis_result(context, settings, analysis, error)
         if status is not None:
             return finish(status, error)
 
@@ -208,7 +230,7 @@ def _attempt(
             return finish("no_patch")
 
         stage = "patch"
-        (evidence / "proposal.diff").write_text(proposal.patch, encoding="utf-8", newline="\n")
+        write_text(evidence / "proposal.diff", proposal.patch)
         patch_path = f"attempt-{attempt}/proposal.diff"
         with TemporaryDirectory(prefix="testrepair-patched-") as temp:
             workspace = Path(temp)
@@ -226,7 +248,7 @@ def _attempt(
                     return finish("patch_rejected", initial_error)
                 response = _correct_patch_format(
                     analysis, context, settings, workspace, scenario.allowed_test_files, evidence,
-                    scenario.language,
+                    scenario.language, recording,
                 )
                 if response is None:
                     return finish("patch_rejected", initial_error)
@@ -234,10 +256,11 @@ def _attempt(
                 applied, correction = response
                 if applied is None:
                     return finish("patch_rejected", initial_error)
-            (evidence / "applied.diff").write_text(applied, encoding="utf-8", newline="\n")
+            write_text(evidence / "applied.diff", applied)
             applied_patch_path = f"attempt-{attempt}/applied.diff"
             stage = "pytest_after"
-            after = scenario.language.run_tests(workspace, evidence / "after", pytest_timeout)
+            after = _execute_tests(scenario, workspace, evidence / "after", pytest_timeout,
+                                   recording, "validation", attempt)
         if status := _pytest_status(after):
             return finish(status, after.error)
         if after.summary.skipped > before.summary.skipped or (
@@ -254,13 +277,18 @@ def run_scenario(
     scenario_path: Path, settings: ModelSettings, *, analyze: Analyzer | None = None,
     results_root: Path = Path("results"), pytest_timeout: float = 30.0,
     max_attempts: int = 2,
+    recording: "BenchmarkRecording | None" = None,
 ) -> RunResult:
     if max_attempts not in (1, 2):
         raise ValueError("max_attempts must be 1 or 2")
     if not math.isfinite(pytest_timeout) or pytest_timeout <= 0:
         raise ValueError("pytest_timeout must be positive and finite")
     scenario = load_scenario(scenario_path)
-    run_directory = results_root / uuid4().hex
+    run_id = recording.start(scenario_path, scenario, {
+        "operation": "run", "backend": recording.backend, "model_settings": asdict(settings),
+        "pytest_timeout": pytest_timeout, "max_attempts": max_attempts,
+    }) if recording is not None else uuid4().hex
+    run_directory = results_root / run_id
     run_directory.mkdir(parents=True)
     fingerprints = {
         group: {
@@ -294,11 +322,17 @@ def run_scenario(
         )
         save_result(run_directory, attempt, result)
         return result
-    (run_directory / "code.diff").write_text(diff, encoding="utf-8", newline="\n")
+    write_text(run_directory / "code.diff", diff)
+
+    if recording is not None:
+        with TemporaryDirectory(prefix="testrepair-base-") as temp:
+            workspace = Path(temp)
+            write_files(workspace, scenario.before_files + scenario.test_files)
+            _execute_tests(scenario, workspace, run_directory / "base", pytest_timeout, recording, "base")
 
     analyzer = analyze if analyze is not None else _ai_backend
     for attempt in range(1, max_attempts + 1):
-        result, retry = _attempt(scenario, diff, run_directory, attempt, settings, analyzer, pytest_timeout)
+        result, retry = _attempt(scenario, diff, run_directory, attempt, settings, analyzer, pytest_timeout, recording)
         attempt_directory = run_directory / f"attempt-{attempt}"
         log = {
             "stage": result.stage, "status": result.technical_status, "error": result.error,
@@ -311,6 +345,8 @@ def run_scenario(
             log["format_correction"] = "format-correction/validation.json"
         write_json(attempt_directory / "attempt.json", log)
         save_result(run_directory, attempt_directory, result)
+        if recording is not None:
+            recording.attempt_result(result, attempt_directory)
         if not retry:
             break
     return result
@@ -323,13 +359,20 @@ def list_scenarios(root: Path) -> list[Path]:
     return scenarios
 
 
-def verify_scenario(path: Path, pytest_timeout: float) -> tuple[PytestRun, PytestRun]:
+def verify_scenario(
+    path: Path, pytest_timeout: float, *, recording: "BenchmarkRecording | None" = None,
+) -> tuple[PytestRun, PytestRun]:
     scenario = load_scenario(path)
+    if recording is not None:
+        recording.start(path, scenario, {"operation": "verify", "pytest_timeout": pytest_timeout})
     reports = []
     with TemporaryDirectory(prefix="testrepair-verify-") as temp:
         root = Path(temp)
-        for name, sources in (("before", scenario.before_files), ("after", scenario.after_files)):
+        for name, phase, sources in (
+            ("before", "base", scenario.before_files), ("after", "head", scenario.after_files),
+        ):
             workspace = root / name
             write_files(workspace, sources + scenario.test_files)
-            reports.append(scenario.language.run_tests(workspace, root / f"{name}-reports", pytest_timeout))
+            reports.append(_execute_tests(scenario, workspace, root / f"{name}-reports", pytest_timeout,
+                                          recording, phase))
     return reports[0], reports[1]

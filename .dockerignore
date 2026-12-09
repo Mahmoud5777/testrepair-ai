@@ -1,0 +1,13 @@
+**
+!Dockerfile
+!requirements.lock
+!pyproject.toml
+!src/
+!src/**
+!contracts/
+!contracts/**
+**/__pycache__
+**/*.pyc
+**/.env*
+**/*.key
+**/*.pem

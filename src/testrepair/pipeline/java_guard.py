@@ -25,7 +25,8 @@ KEYWORDS = frozenset(
 )
 CONTROL = frozenset("if for while switch catch try else do finally synchronized return throw".split())
 ASSERTISH = re.compile(
-    r"^(assert|verify|fail|is[A-Z]|has[A-Z]|contains|doesNot|should|then[A-Z]?|when|isThrownBy|extracting)"
+    r"^(assert|verify|fail|is[A-Z]|has[A-Z]|contains|doesNot|should|then[A-Z]?|when|isThrownBy|extracting"
+    r"|andExpect|andExpectAll|status|jsonPath|content|header|view|model|expectStatus|expectBody)"
 )
 COMPARISONS = frozenset({
     "assertEquals", "assertNotEquals", "assertSame", "assertNotSame",
@@ -36,6 +37,8 @@ BLOCKED = re.compile(r"^(Disabled\w*|Ignore|Assumptions|assume\w*|EnabledIf\w*|T
 SAFE_CALLS = frozenset({
     "of", "asList", "valueOf", "size", "get", "length", "isEmpty", "contains", "equals",
     "toString", "add", "put", "getMessage", "format", "any", "eq", "mock", "times",
+    # Spring MVC test DSL
+    "perform", "post", "delete", "patch", "param", "andReturn", "contentType", "accept",
 })
 ALLOWED_IMPORTS = (
     "org.junit.", "org.assertj.", "org.mockito.", "org.hamcrest.", "org.springframework.",

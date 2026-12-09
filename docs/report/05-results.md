@@ -22,4 +22,4 @@ La revue publiée, attribuée à « Revue hors ligne par Codex », rapporte le s
 
 ## Validation de la version intégrée
 
-La version intégrée `a80301f` a été vérifiée sous Windows avec Python 3.13.2 et pytest 9.1.1. La suite du projet a passé 216 tests. La commande `testrepair verify` a confirmé les résultats attendus des anciens tests sur les deux versions des douze scénarios. [Commandes de validation](../installation.md)
+La version intégrée `a80301f` a été vérifiée sous Windows avec Python 3.13.2 et pytest 9.1.1. La suite du projet a passé 216 tests. La commande `testrepair verify` a confirmé les résultats attendus des anciens tests sur les deux versions des douze scénarios. [Commandes de validation](../INSTALLATION.md)

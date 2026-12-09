@@ -9,11 +9,19 @@ from .scenarios import Scenario
 from .workspace import write_files
 
 
-def git_environment(workspace: Path) -> dict[str, str]:
+def git_environment(workspace: Path, *, isolated: bool = True) -> dict[str, str]:
     names = {"PATH", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "TEMP", "TMP", "TMPDIR"}
+    if not isolated:
+        names |= {
+            "HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "XDG_CONFIG_HOME",
+            "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_NOSYSTEM",
+            "GIT_CEILING_DIRECTORIES",
+        }
     env = {key: value for key, value in os.environ.items() if key.upper() in names}
-    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, LC_ALL="C")
-    env["GIT_CEILING_DIRECTORIES"] = str(workspace.resolve().parent)
+    env["LC_ALL"] = "C"
+    if isolated:
+        env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+        env["GIT_CEILING_DIRECTORIES"] = str(workspace.resolve().parent)
     return env
 
 

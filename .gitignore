@@ -29,6 +29,18 @@ Thumbs.db
 !.env.example
 *.log
 *.tmp
+*.pem
+*.key
+*.db
+*.db-*
+*.sqlite*
+.testrepair-ai/
+.local-projects/
+.api.lock
+node_modules/
+/frontend/dist/
+/frontend/test-results/
+/frontend/playwright-report/
 
 # Rapports historiques publiés
 /reports/*

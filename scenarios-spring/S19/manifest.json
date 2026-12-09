@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0",
+  "scenario_id": "S19",
+  "language": "java",
+  "title": "Déplacement de l'endpoint /hello vers /greeting (Spring Boot)",
+  "description": "Test @WebMvcTest obsolète après changement d'URL d'un contrôleur Spring Boot (Maven).",
+  "requirements_file": "requirements.md",
+  "before_dir": "before",
+  "after_dir": "after",
+  "tests_dir": "tests",
+  "attempt_limit": 2,
+  "allowed_test_files": [
+    "src/test/java/shop/GreetingControllerTest.java"
+  ]
+}

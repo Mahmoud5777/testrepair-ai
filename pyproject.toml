@@ -6,7 +6,17 @@ build-backend = "setuptools.build_meta"
 name = "testrepair-ai"
 version = "1.0.0"
 requires-python = ">=3.11"
-dependencies = ["pytest==9.1.1"]
+dependencies = [
+    "alembic>=1.20.1,<2",
+    "fastapi>=0.166,<0.167",
+    "packaging>=24",
+    "pydantic>=2.12,<3",
+    "pytest==9.1.1",
+    "SQLAlchemy>=2.0.59,<2.1",
+    "tree-sitter>=0.25.2,<0.26",
+    "tree-sitter-java>=0.23.5,<0.24",
+    "uvicorn>=0.56,<0.57",
+]
 
 [project.scripts]
 testrepair = "testrepair.cli:main"
@@ -17,6 +27,7 @@ include = ["testrepair", "testrepair.*", "contracts"]
 
 [tool.setuptools.package-data]
 "testrepair.ai" = ["prompts/*.txt"]
+"testrepair.persistence.migrations" = ["script.py.mako"]
 "contracts" = ["*.schema.json"]
 
 [tool.pytest.ini_options]

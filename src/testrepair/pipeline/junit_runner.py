@@ -33,6 +33,16 @@ def _environment() -> dict[str, str]:
     return env
 
 
+def build_arguments(tool: str, *, offline: bool = False) -> tuple[str, ...]:
+    if tool == "maven":
+        flags = ("-o",) if offline else ()
+        return (*flags, "-B", "-ntp", "test")
+    if tool == "gradle":
+        flags = ("--offline", "-Porg.gradle.java.installations.auto-download=false") if offline else ()
+        return (*flags, "--no-daemon", "--console=plain", "-q", "test")
+    raise ValueError("Unsupported Java build tool.")
+
+
 def build_command(workspace: Path) -> list[str]:
     override = os.environ.get("TESTREPAIR_JAVA_BUILD_CMD")
     if override:
@@ -41,12 +51,12 @@ def build_command(workspace: Path) -> list[str]:
         tool = shutil.which("mvn")
         if tool is None:
             raise FileNotFoundError("Maven (mvn) is not installed or not on PATH")
-        return [tool, "-B", "-ntp", "test"]
+        return [tool, *build_arguments("maven")]
     if any((workspace / name).is_file() for name in ("build.gradle", "build.gradle.kts")):
         tool = shutil.which("gradle")
         if tool is None:
             raise FileNotFoundError("Gradle is not installed or not on PATH")
-        return [tool, "--no-daemon", "--console=plain", "-q", "test"]
+        return [tool, *build_arguments("gradle")]
     raise FileNotFoundError("No pom.xml or build.gradle in the workspace")
 
 

@@ -7,10 +7,13 @@ from pathlib import Path
 from .reporting import build_report, export_report, load_labels, load_results
 
 
-def add_report_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--results", required=True, help="Pipeline results directory, JSON array or JSONL")
+def add_report_arguments(parser: argparse.ArgumentParser, *, include_analysis: bool = False) -> None:
+    source = parser.add_mutually_exclusive_group() if include_analysis else parser
+    source.add_argument("--results", required=not include_analysis, help="Pipeline results directory, JSON array or JSONL")
+    if include_analysis:
+        source.add_argument("--analysis-id", help="show a saved root-cause report as JSON")
     parser.add_argument("--selection", type=Path, help="JSON list of relative final result paths")
-    parser.add_argument("--labels", nargs="+", required=True,
+    parser.add_argument("--labels", nargs="+", required=not include_analysis,
                         help="Fichiers de référence, par exemple evaluation/labels.json")
     parser.add_argument("--reviews", type=Path, help="JSON map from run_id to correct, incorrect or weakened")
     parser.add_argument("--output", default="reports/campaign",
@@ -18,6 +21,8 @@ def add_report_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def run_report(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    if not args.labels:
+        parser.error("--results requires --labels")
     results = load_results(args.results, args.selection)
     labels = load_labels(args.labels)
     if args.reviews:

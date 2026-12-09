@@ -6,7 +6,7 @@ Les résultats décrivent douze cas construits pour une seule bibliothèque Pyth
 
 La sélection P1 est rétrospective et agrège des essais effectués à plusieurs stades du pipeline. Les taux caractérisent les dossiers retenus. Le taux de succès sur l’ensemble des tentatives et la variabilité entre répétitions restent indéterminés. Dans l’historique P2, onze des douze exécutions se sont arrêtées sur une erreur fournisseur. La douzième a donné des tests verts après patch. Ces données laissent l’effet du prompt indéterminé. [Sélection P1](../../results/ai/final-release-20261207/selection.json) · [Résultats historiques P2](../../reports/ai/campaign_report.md)
 
-Le garde-fou contrôle la structure des changements. L’équivalence métier dépend de la confrontation des patchs aux exigences et aux tests de référence. Le code des tests s’exécute avec les droits du processus, dans une copie temporaire. L’évaluation porte sur les scénarios préparés pour ce prototype. [Garde-fou](../patch-safety.md) · [Architecture](../architecture.md)
+Le garde-fou contrôle la structure des changements. L’équivalence métier dépend de la confrontation des patchs aux exigences et aux tests de référence. Le code des tests s’exécute avec les droits du processus, dans une copie temporaire. L’évaluation porte sur les scénarios préparés pour ce prototype. [Garde-fou](../patch-safety.md) · [Architecture](../ARCHITECTURE.md)
 
 ## Rejeu de la campagne et revue
 

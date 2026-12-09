@@ -16,10 +16,11 @@ from contracts.models import RepairContext as PipelineContext
 from contracts.models import RepairProposal as PipelineProposal
 
 from testrepair.ai.prompt_builder import build_prompt
-from testrepair.ai.provider import AIProvider, ProviderError, ProviderResponse, redact_secrets
+from testrepair.ai.provider import AIProvider, ProviderError, ProviderResponse
 from testrepair.ai.real_provider import OpenAICompatibleProvider
 from testrepair.ai.response_parser import InvalidResponse, parse_proposal
 from testrepair.pipeline.result_writer import write_json
+from testrepair.redaction import SecretRedactor
 from testrepair.contracts import (
     AnalysisRecord,
     ModelSettings,
@@ -153,13 +154,15 @@ class AIService:
         technical_status = "analyzed"
         retryable = None
         provider_metadata = None
-        api_key = getattr(self.provider, "api_key", None)
+        redact = getattr(self.provider, "redactor", None) or SecretRedactor(
+            extra_secrets=(getattr(self.provider, "api_key", None),),
+        )
 
         try:
             prompt_text = (
                 build_prompt(context, variant=prompt_variant) if prompt_override is None else prompt_override
             )
-            prompt = redact_secrets(prompt_text, api_key)
+            prompt = redact.text(prompt_text)
 
             response = (generate or self.provider.generate)(
                 prompt,
@@ -169,7 +172,7 @@ class AIService:
             provider_metadata = getattr(response, "metadata", None)
             generated = response.raw_text
             if isinstance(generated, str):
-                raw_text = redact_secrets(generated, api_key)
+                raw_text = redact.text(generated)
             if reason := getattr(response, "invalid_reason", None):
                 raise InvalidResponse(reason)
             if generated != raw_text:
@@ -182,12 +185,12 @@ class AIService:
                 parsed["scenario_id"], parsed["justification"], parsed["patch"] or "",
                 *parsed["missing_information"],
             )
-            if any(redact_secrets(value, api_key) != value for value in decoded_fields):
+            if any(redact.text(value) != value for value in decoded_fields):
                 raw_text = "[REDACTED]"
                 parsed = None
                 raise InvalidResponse("Donnée sensible détectée dans la réponse.")
         except ProviderError as exc:
-            error = redact_secrets(f"{type(exc).__name__}: {exc}", api_key)
+            error = redact.text(f"{type(exc).__name__}: {exc}")
             technical_status = exc.kind
             retryable = exc.retryable
             provider_metadata = exc.metadata
@@ -196,18 +199,19 @@ class AIService:
             technical_status = "timeout"
         except Exception as exc:
             parsed = None
-            error = redact_secrets(f"{type(exc).__name__}: {exc}", api_key)
+            error = redact.text(f"{type(exc).__name__}: {exc}")
             technical_status = "invalid_response" if response is not None else "provider_error"
             if response is None:
                 retryable = False
 
         duration = time.perf_counter() - started
 
-        model_id = getattr(
+        model_id = redact.text(getattr(
             response,
             "model_id",
             getattr(self.provider, "model_id", "unknown"),
-        )
+        ))
+        provider_metadata = redact.value(provider_metadata)
 
         token_usage = getattr(response, "token_usage", None)
         cost = getattr(response, "cost", None)
@@ -244,7 +248,7 @@ class AIService:
                 "error": error,
                 "provider_metadata": provider_metadata,
             }
-            write_json(log_path, log_payload)
+            write_json(log_path, redact.value(log_payload))
 
         return {
             "proposal": parsed,

@@ -1,33 +1,53 @@
 # TestRepair AI
 
-Quand un test échoue après une modification du code, faut-il adapter le test ou corriger le programme ? TestRepair AI confronte l’échec pytest, le diff Git et les exigences métier. Il propose une adaptation pour un test obsolète (`test_obsolete`), signale une régression probable (`bug_probable`) ou précise l’information manquante (`incertain`). Le prototype a été évalué sur douze scénarios d’une bibliothèque Python.
+Quand un test échoue après une modification du code, faut-il adapter le test ou corriger le programme ? TestRepair AI confronte les échecs pytest ou JUnit, le diff Git et les exigences métier de projets externes Python et Java. Il distingue un test obsolète (`test_obsolete`), une régression probable (`bug_probable`) ou un cas incertain (`uncertain`). Il propose un correctif ciblé lorsque les observations le justifient. S01–S12 servent de corpus de benchmark.
 
 [Rapport final](docs/report/README.md) · [Résultats P1 avec Groq](results/ai/final-release-20261207/p1-synthesis.md) · [Description des scénarios](docs/scenarios.md)
 
+## Tableau de bord local
+
+Le tableau de bord suit les analyses en cours, affiche les preuves et les diffs, puis permet de revoir, appliquer en copie et valider les correctifs. Il retrouve les analyses et les artefacts dans le même stockage SQLite que la CLI. [Guide utilisateur](docs/USER_GUIDE.md) · [API](docs/API_REFERENCE.md)
+
+Depuis la racine, après l’installation du venv, démarrer l’API dans un terminal PowerShell.
+
+~~~powershell
+.\.venv\Scripts\python.exe -m testrepair.api
+~~~
+
+Dans un second terminal ouvert à la racine, démarrer React.
+
+~~~powershell
+Set-Location frontend
+npm.cmd ci
+npm.cmd run dev
+~~~
+
+Ouvrir `http://127.0.0.1:5173`. Le diagnostic déterministe fonctionne sans clé. [Installation détaillée](docs/INSTALLATION.md) · [Docker](docs/DOCKER.md) · [Validation finale](docs/MILESTONES_11_12_FINAL_REPORT.md)
+
 ## Démarrage rapide
 
-Installer Python 3.11 ou supérieur et Git. Exécuter les commandes depuis la racine du dépôt. Le premier essai utilise le fournisseur simulé et fonctionne hors ligne.
+Installez Python 3.11 ou supérieur depuis la racine du projet TestRepair. Git est facultatif et fournit le contexte historique lorsqu’il est disponible. Le diagnostic déterministe fonctionne hors ligne après l’installation. [Installation détaillée](docs/INSTALLATION.md)
 
 ### Windows avec PowerShell
 
 ```powershell
 python -m venv .venv
 $python = ".\.venv\Scripts\python.exe"
-& $python -m pip install -r requirements.txt
+& $python -m pip install -r requirements.lock
 & $python -m pip install --no-build-isolation --no-deps -e .
-& $python -m testrepair.cli run S01 --results results/demo-s01
+& .\.venv\Scripts\testrepair.exe doctor
 ```
 
 ### Linux et macOS
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pip install -r requirements.lock
 .venv/bin/python -m pip install --no-build-isolation --no-deps -e .
-.venv/bin/testrepair run S01 --results results/demo-s01
+.venv/bin/testrepair doctor
 ```
 
-S01 doit afficher `test_obsolete` et `tests_passed`. Le chemin affiché pointe vers `result.json`. Le dossier `attempt-1/` contient l’analyse, le diff proposé, le diff appliqué et les sorties de pytest. [Installation et lecture des traces](docs/installation.md)
+Activez le venv avec `.\.venv\Scripts\Activate.ps1` sous PowerShell ou `source .venv/bin/activate` sous Bash et Zsh pour utiliser `testrepair` depuis un autre dossier. [Dépannage de la CLI](docs/TROUBLESHOOTING.md)
 
 ## Validation et démonstration
 
@@ -47,16 +67,38 @@ testrepair run-all --variant P2 --results results/demo-v1/P2 --max-attempts 1
 testrepair report --results results/demo-v1 --labels evaluation/labels.json --output reports/demo-v1
 ```
 
+## Inspecter et tester un projet externe
+
+`testrepair detect "C:\Projects\Mon projet Python"` affiche les métadonnées du projet. `inspect` y ajoute l’état Git et enregistre une analyse en attente que l’on peut retrouver avec `history` et `show`. [Détection, références Git et limitations](docs/PROJECT_INSPECTION.md)
+
+`testrepair analyze "C:\Projects\Mon projet Python"` exécute pytest dans une copie et enregistre les résultats et le diagnostic. Exécutez uniquement des projets de confiance. Le code de test conserve les permissions du compte courant. Pour choisir le mode d’exécution et les options existantes, utilisez `run-project`. [Guide utilisateur](docs/USER_GUIDE.md) · [Workspace contrôlé](docs/CONTROLLED_WORKSPACE.md)
+
+`testrepair diagnose <id-analyse>` peut relire une exécution et la comparer à une base avec `--base-analysis-id <id-base>`. `testrepair report <id-analyse>` affiche le rapport complet et `--output-dir <dossier>` écrit le bundle Markdown et JSON. [Diagnostic des échecs](docs/FAILURE_DIAGNOSIS.md)
+
+Avec `--backend ai`, le diagnostic utilise les fournisseurs gratuits configurés parmi Groq, Gemini et OpenRouter ou le mode local Ollama. Le parcours déterministe reste utilisable sans clé. [Configurer les fournisseurs](docs/LLM_PROVIDERS.md)
+
+### Réparer un projet Python avec revue
+
+`patch generate` propose un changement ciblé depuis un diagnostic enregistré. `patch review` affiche le diff et ses garde-fous. Après `patch approve`, `patch apply` modifie la copie et `validate --trust-project` rejoue le test ciblé puis la suite complète. `patch export` restitue le diff vérifié. [Référence CLI](docs/CLI_REFERENCE.md) · [Sécurité](docs/SECURITY.md)
+
+## Java avec Maven et Gradle
+
+`testrepair analyze "<projet-java>" --build-tool maven` exécute JUnit dans une copie et enregistre les rapports et le diagnostic. Indique `--build-tool gradle` pour Gradle. Prépare le JDK et les dépendances du projet avant l’exécution. Les propositions Java prises en charge modifient un littéral relié à une exigence. Après revue et approbation, `validate --trust-project` vérifie la compilation, le test ciblé et la suite complète. [Adaptateur](docs/JAVA_ADAPTER.md) · [Diagnostic](docs/JAVA_DIAGNOSIS.md) · [Réparation](docs/JAVA_REPAIR.md) · [Validation](docs/JAVA_VALIDATION.md)
+
+## Historique local
+
+`testrepair history` liste les analyses par date avec les états d’exécution, de revue et de validation disponibles. Utilisez `--origin external` pour filtrer les projets externes. Les analyses du benchmark, par exemple celles produites par `testrepair run S01 --persist`, portent l’origine `benchmark`. `testrepair show <id>` affiche les données SQLite et les références d’artefacts. [Configuration du stockage](docs/DATA_STORAGE.md) · [Validation sur des projets externes](docs/MILESTONE_8_VALIDATION_REPORT.md)
+
 ## Architecture
 
 - `scenarios/` regroupe les versions initiales et cibles, les exigences, les anciens tests et les fichiers modifiables pour S01 à S12.
 - `src/testrepair/pipeline/` reproduit l’échec, prépare le contexte, valide le diff proposé et relance pytest après application aux tests autorisés.
-- `src/testrepair/ai/` contient les prompts P1 et P2, le fournisseur simulé et le client compatible avec l’API Chat Completions. P2 explicite les étapes de vérification des exigences, des assertions et de l’abstention.
-- `contracts/` définit les échanges JSON. `evaluation/` et `handoff/partie-a/` fournissent les labels et références réservés à l’évaluation. [Architecture détaillée](docs/architecture.md) · [Contrats](contracts/README.md) · [Protocole d’évaluation](docs/evaluation-protocol.md)
+- `src/testrepair/ai/` contient les prompts et le fournisseur simulé du benchmark, ainsi que les clients Groq, Gemini et OpenRouter du diagnostic.
+- `contracts/` définit les échanges JSON. `evaluation/` et `handoff/partie-a/` fournissent les labels et références réservés à l’évaluation. [Architecture détaillée](docs/ARCHITECTURE.md) · [Contrats](contracts/README.md) · [Protocole d’évaluation](docs/evaluation-protocol.md)
 
 ## Campagne Groq
 
-Le script PowerShell cible `openai/gpt-oss-20b` via Groq. Charger `GROQ_API_KEY` dans l’environnement de la session avant d’exécuter une campagne. L’option `-Plan` liste les essais prévus hors ligne.
+Le script PowerShell cible `openai/gpt-oss-20b` via Groq. Charger la clé de l’organisation Groq Free et définir `TESTREPAIR_GROQ_FREE_TIER_CONFIRMED=true` dans l’environnement de la session avant d’exécuter une campagne. L’option `-Plan` liste les essais prévus hors ligne.
 
 ```powershell
 .\01-campagne-ia\Run-Campaign.ps1 -Plan

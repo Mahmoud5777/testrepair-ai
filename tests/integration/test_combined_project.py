@@ -16,9 +16,12 @@ ROOT = Path(__file__).resolve().parents[2]
     ("@@ -1,2 +1,2 @@", "", "patch_rejected"),
 ])
 def test_pipeline_checks_p2_diff_from_http_provider(header, context, expected_status, monkeypatch, tmp_path):
+    monkeypatch.setenv("TESTREPAIR_PROVIDER_ORDER", "groq")
+    monkeypatch.setenv("TESTREPAIR_GROQ_FREE_TIER_CONFIRMED", "true")
+    monkeypatch.setenv("TESTREPAIR_GROQ_MODEL", "qwen/qwen3.8-27b")
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
     monkeypatch.setenv("TESTREPAIR_API_KEY", "mock-api-key")
-    monkeypatch.setenv("TESTREPAIR_BASE_URL", "https://provider.invalid/v1")
-    monkeypatch.setenv("TESTREPAIR_MODEL", "integration-model")
+    monkeypatch.setenv("TESTREPAIR_BASE_URL", "https://api.groq.com/openai/v1")
     calls = []
     proposed_patch = (
         f"--- a/tests/case_library.py\n+++ b/tests/case_library.py\n{header}\n"
@@ -48,17 +51,17 @@ def test_pipeline_checks_p2_diff_from_http_provider(header, context, expected_st
     def urlopen(request, timeout):
         payload = json.loads(request.data)
         calls.append((payload, timeout))
-        assert request.full_url == "https://provider.invalid/v1/chat/completions"
+        assert request.full_url == "https://api.groq.com/openai/v1/chat/completions"
         return Reply()
 
-    monkeypatch.setattr(real_provider.request, "urlopen", urlopen)
+    monkeypatch.setattr(real_provider.http_transport, "open_request", urlopen)
     code = main(["run", "S04", "--scenarios", str(ROOT / "scenarios"), "--backend", "ai",
                  "--variant", "P2", "--provider-timeout", "15", "--max-attempts", "1",
                  "--results", str(tmp_path)])
     assert code == (0 if expected_status == "tests_passed" else 1)
 
     (payload, timeout), = calls
-    assert payload["model"] == "integration-model"
+    assert payload["model"] == "qwen/qwen3.8-27b"
     assert timeout == 15
     prompt = payload["messages"][-1]["content"]
     assert "FINAL SELF-CHECK" in prompt
@@ -68,7 +71,7 @@ def test_pipeline_checks_p2_diff_from_http_provider(header, context, expected_st
     row, = load_results(tmp_path)
     assert row["technical_status"] == expected_status
     assert row["diagnosis"] == "test_obsolete"
-    assert row["model_id"] == "integration-model"
+    assert row["model_id"] == "qwen/qwen3.8-27b"
     run = tmp_path / row["run_id"]
     assert row["patch"] == proposed_patch
     assert (run / row["patch_path"]).read_bytes() == proposed_patch.encode("utf-8")

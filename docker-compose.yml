@@ -1,0 +1,35 @@
+services:
+  api:
+    build: .
+    environment:
+      TESTREPAIR_API_HOST: 0.0.0.0
+      TESTREPAIR_API_PORT: "8000"
+      TESTREPAIR_STORAGE_DIR: /var/lib/testrepair/data
+      TESTREPAIR_CONFIG_DIR: /var/lib/testrepair/config
+      TESTREPAIR_API_ORIGINS: "${TESTREPAIR_API_ORIGINS:-}"
+    env_file:
+      - path: .env.docker
+        required: false
+    volumes:
+      - data:/var/lib/testrepair/data
+      - configuration:/var/lib/testrepair/config
+      - type: bind
+        source: "${TESTREPAIR_DOCKER_PROJECTS:-./.local-projects}"
+        target: /projects
+        read_only: true
+        bind:
+          create_host_path: false
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 30s
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:${TESTREPAIR_DOCKER_PORT:-8080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  data:
+  configuration:

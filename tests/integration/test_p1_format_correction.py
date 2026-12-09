@@ -50,6 +50,9 @@ def proposals():
 
 @pytest.fixture
 def run_s06(monkeypatch, tmp_path):
+    monkeypatch.setenv("TESTREPAIR_PROVIDER_ORDER", "groq")
+    monkeypatch.setenv("TESTREPAIR_GROQ_FREE_TIER_CONFIRMED", "true")
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
     monkeypatch.setenv("TESTREPAIR_API_KEY", "local-test-key")
     monkeypatch.setenv("TESTREPAIR_BASE_URL", "https://api.groq.com/openai/v1")
     monkeypatch.setenv("TESTREPAIR_RESPONSE_FORMAT", "auto")
@@ -76,7 +79,7 @@ def run_s06(monkeypatch, tmp_path):
             }
             return io.BytesIO(json.dumps(body).encode("utf-8"))
 
-        monkeypatch.setattr(real_provider.request, "urlopen", urlopen)
+        monkeypatch.setattr(real_provider.http_transport, "open_request", urlopen)
         code = main([
             "run", "S06", "--scenarios", str(SCENARIOS), "--results", str(tmp_path),
             "--backend", "ai", "--model", "openai/gpt-oss-20b", "--variant", variant,

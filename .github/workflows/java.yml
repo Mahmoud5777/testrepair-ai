@@ -20,3 +20,4 @@ jobs:
           pip install --no-build-isolation --no-deps -e .
       - run: python -m pytest -q tests/pipeline/test_java_guard.py tests/integration/test_multilanguage.py
       - run: testrepair verify --scenarios scenarios-extended
+      - run: testrepair verify --scenarios scenarios-spring

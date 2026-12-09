@@ -23,6 +23,8 @@ VALID_PROPOSAL = {
 
 @pytest.fixture(autouse=True)
 def clean_generation_environment(monkeypatch):
+    monkeypatch.setenv("TESTREPAIR_PROVIDER_ORDER", "groq")
+    monkeypatch.setenv("TESTREPAIR_GROQ_FREE_TIER_CONFIRMED", "true")
     monkeypatch.delenv("TESTREPAIR_MAX_COMPLETION_TOKENS", raising=False)
     monkeypatch.delenv("TESTREPAIR_REASONING_EFFORT", raising=False)
     monkeypatch.delenv("TESTREPAIR_RESPONSE_FORMAT", raising=False)
@@ -73,7 +75,7 @@ def captured_payloads(monkeypatch):
             "choices": [{"finish_reason": "stop", "message": {"content": json.dumps(VALID_PROPOSAL)}}],
         })
 
-    monkeypatch.setattr(real_provider.request, "urlopen", urlopen)
+    monkeypatch.setattr(real_provider.http_transport, "open_request", urlopen)
     return payloads
 
 
@@ -100,23 +102,22 @@ def test_groq_uses_configured_generation_options(effort, monkeypatch, captured_p
     "https://api.openai.com/v1",
     "https://api.groq.com.compatible.invalid/v1",
 ])
-def test_other_providers_do_not_receive_groq_options(endpoint, monkeypatch, captured_payloads):
+def test_legacy_client_refuses_other_endpoints(endpoint, monkeypatch, captured_payloads):
     monkeypatch.setenv("TESTREPAIR_MAX_COMPLETION_TOKENS", "3072")
     monkeypatch.setenv("TESTREPAIR_REASONING_EFFORT", "medium")
-    provider = real_provider.OpenAICompatibleProvider(
-        api_key="test-secret-key", base_url=endpoint, model="openai/gpt-oss-20b",
-    )
-    provider.generate("Question")
-    payload, = captured_payloads
-    assert "max_completion_tokens" not in payload
-    assert "reasoning_effort" not in payload
+    with pytest.raises(ProviderError) as failure:
+        real_provider.OpenAICompatibleProvider(
+            api_key="test-secret-key", base_url=endpoint, model="openai/gpt-oss-20b",
+        )
+    assert failure.value.reason == "endpoint_not_allowed"
+    assert captured_payloads == []
 
 
 def test_other_groq_model_only_receives_completion_limit(monkeypatch, captured_payloads):
     monkeypatch.setenv("TESTREPAIR_REASONING_EFFORT", "high")
     provider = real_provider.OpenAICompatibleProvider(
         api_key="test-secret-key", base_url="https://api.groq.com/openai/v1",
-        model="llama-3.3-70b-versatile",
+        model="qwen/qwen3.8-27b",
     )
     provider.generate("Question")
     payload, = captured_payloads
@@ -188,8 +189,8 @@ def test_groq_schema_error_retries_with_json_object(monkeypatch):
         )
 
     monkeypatch.setattr(
-        real_provider.request,
-        "urlopen",
+        real_provider.http_transport,
+        "open_request",
         fake_urlopen,
     )
 
@@ -217,8 +218,8 @@ def test_non_schema_http_error_does_not_retry(monkeypatch):
         )
 
     monkeypatch.setattr(
-        real_provider.request,
-        "urlopen",
+        real_provider.http_transport,
+        "open_request",
         fake_urlopen,
     )
 
@@ -244,7 +245,7 @@ def test_http_error_redacts_api_key(monkeypatch):
     def urlopen(*args, **kwargs):
         raise error
 
-    monkeypatch.setattr(real_provider.request, "urlopen", urlopen)
+    monkeypatch.setattr(real_provider.http_transport, "open_request", urlopen)
     with pytest.raises(ProviderError) as exc_info:
         provider.generate("Prompt")
 
@@ -266,7 +267,7 @@ def test_format_fallback_omits_field_only_after_specific_errors(monkeypatch):
             raise exc
         return FakeResponse({"choices": [{"message": {"content": "{}"}}]})
 
-    monkeypatch.setattr(real_provider.request, "urlopen", urlopen)
+    monkeypatch.setattr(real_provider.http_transport, "open_request", urlopen)
     response = make_provider().generate("Question")
 
     assert [row.get("response_format", {}).get("type") for row in payloads] == [
@@ -285,7 +286,7 @@ def test_unrelated_client_error_is_final(status, monkeypatch):
         calls.append(request)
         raise make_http_error(status, {"error": {"message": "Invalid temperature"}})
 
-    monkeypatch.setattr(real_provider.request, "urlopen", urlopen)
+    monkeypatch.setattr(real_provider.http_transport, "open_request", urlopen)
     with pytest.raises(ProviderError) as exc_info:
         make_provider().generate("Question")
     assert exc_info.value.metadata["status_code"] == status
@@ -301,7 +302,7 @@ def test_retry_after_without_switching_format(status, monkeypatch):
         calls.append(json.loads(request.data)["response_format"]["type"])
         raise make_http_error(status, {}, retry_after="2")
 
-    monkeypatch.setattr(real_provider.request, "urlopen", urlopen)
+    monkeypatch.setattr(real_provider.http_transport, "open_request", urlopen)
     monkeypatch.setattr(real_provider.time, "sleep", waits.append)
     with pytest.raises(ProviderError):
         make_provider().generate("Question")
@@ -321,7 +322,7 @@ def test_http_date_and_rate_limit_beyond_budget(monkeypatch):
         calls.append(request)
         raise make_http_error(429, {}, retry_after="120")
 
-    monkeypatch.setattr(real_provider.request, "urlopen", urlopen)
+    monkeypatch.setattr(real_provider.http_transport, "open_request", urlopen)
     with pytest.raises(ProviderError) as exc_info:
         make_provider().generate("Question", timeout=5)
     assert len(calls) == 1
@@ -336,7 +337,7 @@ def test_truncation_keeps_response_and_usage_without_retry(content, monkeypatch)
             "usage": {"prompt_tokens": 11, "completion_tokens": 4},
         })
 
-    monkeypatch.setattr(real_provider.request, "urlopen", urlopen)
+    monkeypatch.setattr(real_provider.http_transport, "open_request", urlopen)
     response = make_provider().generate("Question")
     assert response.raw_text == content
     assert response.metadata["finish_reason"] == "length"

@@ -119,8 +119,8 @@ class JavaLanguage(TestLanguage):
         import os
 
         from .junit_runner import run_junit
-        # A JVM build is slower than pytest: never go below the Java floor.
-        floor = float(os.environ.get("TESTREPAIR_JAVA_TIMEOUT", "180"))
+        # A JVM build (and a Spring context) is slower than pytest: never go below the Java floor.
+        floor = float(os.environ.get("TESTREPAIR_JAVA_TIMEOUT", "600"))
         return run_junit(workspace, evidence, max(timeout, floor))
 
     def prepare_checks(self, workspace: Path):

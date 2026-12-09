@@ -7,4 +7,4 @@ L’architecture adopte une orchestration séquentielle autour d’un seul servi
 3. Le garde-fou contrôle la proposition et limite l’écriture aux fichiers de test autorisés par le manifeste. Le pipeline applique le diff admissible dans une copie temporaire et relance pytest.
 4. Le pipeline journalise les tentatives. Le module d’évaluation combine les traces, les labels attendus et les verdicts de relecture pour calculer les métriques.
 
-Les douze scénarios partagent la même structure. Pour chaque scénario, la commande de vérification contrôle que les anciens tests passent sur la version initiale et reproduisent l’échec attendu sur la version cible. [Architecture et traces](../architecture.md) · [Corpus](../scenarios.md)
+Les douze scénarios partagent la même structure. Pour chaque scénario, la commande de vérification contrôle que les anciens tests passent sur la version initiale et reproduisent l’échec attendu sur la version cible. [Architecture et traces](../ARCHITECTURE.md) · [Corpus](../scenarios.md)
